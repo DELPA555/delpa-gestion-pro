@@ -1,4 +1,14 @@
 {
+  "v3.3.4": {
+    "fecha": "2026-12-01",
+    "titulo": "Historial de cierres y portal en tiempo real",
+    "novedades": [
+      "Corregido el envío de emails de cierre de caja (pasan por servidor central)",
+      "Portal web se actualiza automáticamente cada 60 segundos",
+      "Nuevo historial de cierres de caja en el programa con detalle completo",
+      "Nuevo tab Cierres en el portal web con historial de todas las sucursales"
+    ]
+  },
   "v3.3.3": {
     "fecha": "2026-11-28",
     "titulo": "Ajustes de configuración",

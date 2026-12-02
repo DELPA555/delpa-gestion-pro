@@ -30,6 +30,20 @@ function getSalesByMethod(db, cashboxId) {
   return Object.values(merged).sort((a, b) => b.total - a.total)
 }
 
+// Agrupa el array de getSalesByMethod en 3 baldes: efectivo / tarjeta / otros.
+// Mismo criterio que computeMediosPago de centralPortalPing (split-aware ya viene en byMethod).
+function bucketMedios(byMethod) {
+  let efectivo = 0, tarjeta = 0, otros = 0
+  for (const m of (byMethod || [])) {
+    const pm = String(m.payment_method || '').toLowerCase()
+    const amt = Number(m.total) || 0
+    if (/efectivo/.test(pm)) efectivo += amt
+    else if (/tarjeta|d[eé]bito|cr[eé]dito|visa|master|posnet/.test(pm)) tarjeta += amt
+    else otros += amt
+  }
+  return { efectivo, tarjeta, otros }
+}
+
 function getCashSales(db, cashboxId) {
   const fromPayments = db.prepare(`
     SELECT COALESCE(SUM(sp.final_amount),0) as total
@@ -232,9 +246,45 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
     }
   } catch (e) { console.error('[cashbox:close] transferencia automática a caja grande:', e.message) }
   try { require('./techLogs').logTech(Math.abs(diff) > 0.5 ? 'warn' : 'info', 'caja', `Cierre de caja #${cashboxId} — esperado $${expected.toFixed(2)}, contado $${effectiveRealCash.toFixed(2)}, dif $${diff.toFixed(2)}`) } catch {}
-  try { const { sendCashboxReport } = require('./email'); await sendCashboxReport(cashboxId) } catch (e) { try { require('./techLogs').logTech('error', 'email', 'Fallo envío informe de cierre de caja: ' + e.message, e.stack) } catch {} }
-  // Alerta en tiempo real (v3.0.0): si hay un descuadre relevante (>$500), avisar al instante.
-  try { if (Math.abs(diff) > 500) require('../lib/centralPortalPing').sendEvento(db, 'cierre_caja', { esperado: expected + cambio, declarado: effectiveRealCash, diferencia: diff }) } catch {}
+
+  // Datos consolidados del cierre (ventas por medio, cantidad, totales) para el historial y el email.
+  const byMethod = getSalesByMethod(db, cashboxId)
+  const medios = bucketMedios(byMethod)
+  const totalVentas = byMethod.reduce((s, m) => s + (Number(m.total) || 0), 0)
+  const cantidadVentas = db.prepare('SELECT COUNT(*) as n FROM sales WHERE cashbox_id=? AND voided=0').get(cashboxId).n
+  const efectivoNeto = effectiveRealCash - cambio // efectivo contado sin el fondo de cambio
+  const fechaCierre = new Date().toISOString()
+
+  // Historial de cierres (v3.3.4): registro denormalizado persistente para la página de historial.
+  try {
+    db.prepare(`INSERT INTO cashbox_history
+      (fechaApertura, fechaCierre, turno, cambioInicial, efectivoDeclarado, efectivoEsperado,
+       efectivoNeto, diferencia, totalVentas, cantidadVentas, efectivo, tarjeta, otros)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(cashbox.opened_at || '', fechaCierre, cashbox.shift || '', cambio, effectiveRealCash, expected,
+        efectivoNeto, diff, totalVentas, cantidadVentas, medios.efectivo, medios.tarjeta, medios.otros)
+  } catch (e) { try { require('./techLogs').logTech('error', 'caja', 'Fallo guardando historial de cierre: ' + e.message, e.stack) } catch {} }
+
+  // Email de cierre de caja (v3.3.4): se enruta por el servidor central (VPS vía Resend),
+  // igual que las alertas. Antes salía por la config local de Resend del cliente — que
+  // nunca se cargaba — y los cierres fallaban en silencio. Fire-and-forget (no bloquea).
+  try {
+    const alertEmail = (db.prepare("SELECT value FROM settings WHERE key='portal_alert_email'").get()?.value || '').trim()
+    require('../lib/centralPortalPing').sendEvento(db, 'cierre_caja_email', {
+      fecha: fechaCierre,
+      turno: cashbox.shift || '',
+      efectivoDeclarado: effectiveRealCash,
+      cambioInicial: cambio,
+      efectivoNeto,
+      efectivoEsperado: expected,
+      diferencia: diff,
+      mediosPago: medios,
+      totalVentas,
+      cantidadVentas,
+      alertEmail,
+    })
+  } catch (e) { try { require('./techLogs').logTech('error', 'email', 'Fallo envío email de cierre de caja: ' + e.message, e.stack) } catch {} }
+
   return { expectedCash: expected, difference: diff, transfer }
 })
 
@@ -294,4 +344,11 @@ ipcMain.handle('cashbox:history', (_, { page = 1, limit = 20 } = {}) => {
   const { count } = db.prepare('SELECT COUNT(*) as count FROM cashbox').get()
   const rows = db.prepare('SELECT * FROM cashbox ORDER BY opened_at DESC LIMIT ? OFFSET ?').all(limit, offset)
   return { cashboxes: rows, total: count, pages: Math.ceil(count / limit) }
+})
+
+// Historial de cierres denormalizado (v3.3.4): últimos 200 registros, más reciente primero.
+ipcMain.handle('cashbox:closesHistory', () => {
+  const db = getDB()
+  try { return db.prepare('SELECT * FROM cashbox_history ORDER BY fechaCierre DESC LIMIT 200').all() }
+  catch { return [] }
 })

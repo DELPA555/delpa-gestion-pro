@@ -18,6 +18,7 @@ const Accounts = lazy(() => import('./pages/Accounts'))
 const Suppliers = lazy(() => import('./pages/Suppliers'))
 const Purchases = lazy(() => import('./pages/Purchases'))
 const CashBox = lazy(() => import('./pages/CashBox'))
+const CashBoxHistory = lazy(() => import('./pages/CashBoxHistory'))
 const MainCashBox = lazy(() => import('./pages/MainCashBox'))
 const Expenses = lazy(() => import('./pages/Expenses'))
 const Reports = lazy(() => import('./pages/Reports'))
@@ -100,6 +101,7 @@ function AnimatedRoutes() {
           <Route path="/proveedores"  element={<PageErrorBoundary><Suppliers /></PageErrorBoundary>} />
           <Route path="/compras"      element={<PageErrorBoundary><Purchases /></PageErrorBoundary>} />
           <Route path="/caja-grande"  element={<PageErrorBoundary><MainCashBox /></PageErrorBoundary>} />
+          <Route path="/historial-cierres" element={<PageErrorBoundary><CashBoxHistory /></PageErrorBoundary>} />
           <Route path="/reportes"     element={<PageErrorBoundary><Reports /></PageErrorBoundary>} />
           <Route path="/informes"     element={<PageErrorBoundary><Informes /></PageErrorBoundary>} />
           <Route path="/facturacion"  element={<PageErrorBoundary><Invoices /></PageErrorBoundary>} />

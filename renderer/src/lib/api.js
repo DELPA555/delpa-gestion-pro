@@ -98,6 +98,7 @@ export const api = {
     open:         (d)  => inv('cashbox:open', d),
     close:        (d)  => inv('cashbox:close', d),
     history:      (p)  => inv('cashbox:history', p),
+    closesHistory:()   => inv('cashbox:closesHistory'),
     summary:      (id) => inv('cashbox:summary', id),
     movements:    (id) => inv('cashbox:movements', id),
     addMovement:  (d)  => inv('cashbox:addMovement', d),

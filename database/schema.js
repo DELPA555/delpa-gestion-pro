@@ -296,6 +296,16 @@ function createTables(db) {
       FOREIGN KEY (sale_id) REFERENCES sales(id)
     );
 
+    CREATE TABLE IF NOT EXISTS cashbox_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fechaApertura TEXT, fechaCierre TEXT, turno TEXT,
+      cambioInicial REAL DEFAULT 0, efectivoDeclarado REAL DEFAULT 0,
+      efectivoEsperado REAL DEFAULT 0, efectivoNeto REAL DEFAULT 0,
+      diferencia REAL DEFAULT 0, totalVentas REAL DEFAULT 0,
+      cantidadVentas INTEGER DEFAULT 0, efectivo REAL DEFAULT 0,
+      tarjeta REAL DEFAULT 0, otros REAL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       client_name TEXT NOT NULL,
@@ -311,6 +321,7 @@ function createTables(db) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_cashbox_movements_cashbox ON cashbox_movements(cashbox_id);
+    CREATE INDEX IF NOT EXISTS idx_cashbox_history_cierre ON cashbox_history(fechaCierre);
     CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 
     CREATE TABLE IF NOT EXISTS sucursales (

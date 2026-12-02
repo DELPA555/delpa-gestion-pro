@@ -23,7 +23,7 @@ const CHANNELS = [
   'suppliers:history', 'suppliers:addPayment',
   'purchases:list', 'purchases:get', 'purchases:create',
   'cashbox:current', 'cashbox:currentAll', 'cashbox:todaySummary',
-  'cashbox:open', 'cashbox:close', 'cashbox:history', 'cashbox:summary',
+  'cashbox:open', 'cashbox:close', 'cashbox:history', 'cashbox:closesHistory', 'cashbox:summary',
   'cashbox:movements', 'cashbox:addMovement', 'cashbox:report',
   'maincashbox:balance', 'maincashbox:movements', 'maincashbox:addMovement',
   'maincashbox:transfer', 'maincashbox:audit', 'maincashbox:audits',

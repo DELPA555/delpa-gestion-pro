@@ -26,7 +26,7 @@ export const MODULES = [
     // Caja es núcleo del sistema (como Ventas y Productos): SIEMPRE visible, no se
     // puede desactivar. locked=true hace que isModuleEnabled la dé por activa aunque
     // en una instalación existente haya quedado mod_caja='0' por un apagado previo.
-    key: 'caja', label: 'Caja / Movimientos', locked: true, default: '1', routes: ['/caja', '/gastos'],
+    key: 'caja', label: 'Caja / Movimientos', locked: true, default: '1', routes: ['/caja', '/gastos', '/historial-cierres'],
     desc: 'Apertura y cierre de caja, movimientos de dinero y gastos. Núcleo del sistema.',
   },
   {

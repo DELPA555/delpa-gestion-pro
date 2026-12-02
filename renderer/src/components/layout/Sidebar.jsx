@@ -20,6 +20,7 @@ const NAV_ADMIN = [
   { to: '/proveedores',  label: 'Proveedores',      Icon: Truck },
   { to: '/compras',      label: 'Compras',          Icon: ShoppingBag },
   { to: '/caja',         label: 'Caja',             Icon: Wallet },
+  { to: '/historial-cierres', label: 'Hist. Cierres', Icon: History },
   { to: '/caja-grande',  label: 'Caja Grande',      Icon: Vault },
   { to: '/gastos',       label: 'Gastos',           Icon: Receipt },
   { to: '/reportes',     label: 'Reportes',         Icon: BarChart3 },

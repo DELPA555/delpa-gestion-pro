@@ -131,6 +131,16 @@ db.exec(`
     active INTEGER DEFAULT 0,
     updatedAt TEXT
   );
+  CREATE TABLE IF NOT EXISTS cashbox_closes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT, hwid TEXT, nodeName TEXT, fechaCierre TEXT, turno TEXT,
+    cambioInicial REAL DEFAULT 0, efectivoDeclarado REAL DEFAULT 0,
+    efectivoEsperado REAL DEFAULT 0, efectivoNeto REAL DEFAULT 0,
+    diferencia REAL DEFAULT 0, totalVentas REAL DEFAULT 0,
+    cantidadVentas INTEGER DEFAULT 0, efectivo REAL DEFAULT 0,
+    tarjeta REAL DEFAULT 0, otros REAL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_cashbox_closes_slug ON cashbox_closes (slug, fechaCierre);
 `)
 // Migración: columnas de alertas en nodes (idempotente).
 for (const col of ['alertEmail TEXT', 'ventaThreshold REAL', 'alertsJson TEXT', 'ventaMaxHoy REAL', 'prevStockJson TEXT', 'mediosPagoJson TEXT']) {
@@ -383,6 +393,27 @@ app.get('/api/:slug/historia', auth, (req, res) => {
   res.json({ historia, red })
 })
 
+// Historial de cierres de caja (v3.3.4): últimos 200 cierres de TODAS las sucursales
+// de la red a la que pertenece el slug (o solo el propio si no tiene red). Orden DESC.
+app.get('/api/:slug/cashbox-history', auth, (req, res) => {
+  const me = db.prepare('SELECT networkCode FROM nodes WHERE slug=?').get(req.params.slug)
+  const code = String((me && me.networkCode) || '').trim()
+  // Slugs a incluir: todos los de la red, o solo el propio.
+  const slugs = code
+    ? db.prepare('SELECT slug FROM nodes WHERE networkCode=?').all(code).map(r => r.slug)
+    : [req.params.slug]
+  if (!slugs.length) return res.json({ cierres: [], sucursales: [] })
+  const ph = slugs.map(() => '?').join(',')
+  const cierres = db.prepare(
+    'SELECT nodeName, slug, fechaCierre, turno, totalVentas, cantidadVentas, efectivo, tarjeta, otros, ' +
+    'cambioInicial, efectivoDeclarado, efectivoEsperado, efectivoNeto, diferencia ' +
+    'FROM cashbox_closes WHERE slug IN (' + ph + ') ORDER BY fechaCierre DESC LIMIT 200'
+  ).all(...slugs)
+  // Sucursales presentes en los cierres (para el dropdown de filtro).
+  const sucursales = Array.from(new Set(cierres.map(c => c.nodeName || 'Local'))).sort()
+  res.json({ cierres, sucursales })
+})
+
 // ── Sync de red (reemplaza al Apps Script). Auth por secreto compartido ──────────
 function secretAuth(req, res, next) {
   if ((req.headers['x-delpa-secret'] || '') !== PING_SECRET) return res.status(401).json({ error: 'No autorizado' })
@@ -492,10 +523,38 @@ app.post('/evento', secretAuth, async (req, res) => {
   const tipo = String(b.tipo || '').trim()
   const d = b.datos || {}
   if (!slug || !tipo) return res.status(400).json({ error: 'slug y tipo requeridos' })
-  const node = db.prepare('SELECT slug, businessName, branchName, alertEmail FROM nodes WHERE slug=?').get(slug)
+  const node = db.prepare('SELECT slug, hwid, businessName, branchName, alertEmail FROM nodes WHERE slug=?').get(slug)
   if (!node) return res.status(404).json({ error: 'nodo no encontrado' })
-  if (!node.alertEmail) return res.json({ ok: false, skipped: true, error: 'el negocio no tiene email de alertas' })
   const nombre = node.branchName || node.businessName || 'tu local'
+
+  // cierre_caja_email (v3.3.4): guarda el cierre en cashbox_closes y manda un email
+  // HTML con el desglose completo. Destinatario: d.alertEmail del payload (fallback al
+  // alertEmail del nodo). Tiene su propio camino porque usa HTML y persiste el cierre.
+  if (tipo === 'cierre_caja_email') {
+    const mp = d.mediosPago || {}
+    const toSafeNum = (x) => Number(x) || 0
+    try {
+      db.prepare(`INSERT INTO cashbox_closes
+        (slug, hwid, nodeName, fechaCierre, turno, cambioInicial, efectivoDeclarado,
+         efectivoEsperado, efectivoNeto, diferencia, totalVentas, cantidadVentas, efectivo, tarjeta, otros)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(node.slug, node.hwid || '', nombre, String(d.fecha || new Date().toISOString()), String(d.turno || ''),
+          toSafeNum(d.cambioInicial), toSafeNum(d.efectivoDeclarado), toSafeNum(d.efectivoEsperado),
+          toSafeNum(d.efectivoNeto), toSafeNum(d.diferencia), toSafeNum(d.totalVentas),
+          toSafeNum(d.cantidadVentas), toSafeNum(mp.efectivo), toSafeNum(mp.tarjeta), toSafeNum(mp.otros))
+    } catch (e) { console.error('[evento] cierre_caja_email guardar: ' + e.message) }
+
+    const dest = String(d.alertEmail || node.alertEmail || '').trim()
+    if (!dest) return res.json({ ok: true, saved: true, skipped: true, error: 'sin destinatario de email' })
+    const subject = '🧾 Cierre de caja — ' + nombre + (d.turno ? ' (' + d.turno + ')' : '')
+    const { text, html } = cierreCajaEmailBody(nombre, d, mp)
+    const r = await resendSend(dest, subject, text, html)
+    if (r.ok) console.log('[evento] cierre_caja_email -> ' + dest + ' (resend id ' + (r.id || '?') + ')')
+    else console.error('[evento] cierre_caja_email FALLO: ' + (r.error || 'desconocido'))
+    return res.status(r.ok ? 200 : 502).json({ ...r, saved: true })
+  }
+
+  if (!node.alertEmail) return res.json({ ok: false, skipped: true, error: 'el negocio no tiene email de alertas' })
   let subject = '', text = ''
   switch (tipo) {
     case 'anulacion':
@@ -535,7 +594,8 @@ app.post('/evento', secretAuth, async (req, res) => {
 })
 
 // Envía un email por la API HTTP de Resend. Devuelve {ok, id?, status?, error?}.
-async function resendSend(to, subject, text) {
+// html es opcional (v3.3.4): si viene, se manda como cuerpo HTML además del texto plano.
+async function resendSend(to, subject, text, html) {
   if (!RESEND_API_KEY) return { ok: false, error: 'RESEND_API_KEY no configurada' }
   const from = getS('smtp_from') || RESEND_FROM
   // alertEmail puede traer varios destinatarios separados por coma o punto y coma.
@@ -543,10 +603,12 @@ async function resendSend(to, subject, text) {
   const toArr = String(to || '').split(/[,;]/).map(s => s.trim()).filter(Boolean)
   if (!toArr.length) return { ok: false, error: 'destinatario vacío' }
   try {
+    const payload = { from, to: toArr, subject, text }
+    if (html) payload.html = html
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + RESEND_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: toArr, subject, text })
+      body: JSON.stringify(payload)
     })
     const data = await r.json().catch(() => ({}))
     if (!r.ok) return { ok: false, status: r.status, error: (data && (data.message || data.name)) || ('HTTP ' + r.status) }
@@ -558,6 +620,65 @@ function today() { return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(
 function alreadySent(slug, trig) { return !!db.prepare("SELECT 1 FROM email_alerts_sent WHERE slug=? AND trigger_type=? AND fecha=?").get(slug, trig, today()) }
 function markSent(slug, trig) { try { db.prepare('INSERT OR IGNORE INTO email_alerts_sent (slug,trigger_type,fecha) VALUES (?,?,?)').run(slug, trig, today()) } catch {} }
 function money(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR') }
+function fmtFechaAR(iso) {
+  try { return new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }
+  catch { return String(iso || '') }
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] }) }
+
+// Cuerpo del email de cierre de caja (texto plano + HTML con tabla). v3.3.4.
+function cierreCajaEmailBody(nombre, d, mp) {
+  const dif = Number(d.diferencia) || 0
+  const difColor = dif >= 0 ? '#22c55e' : '#ef4444'
+  const difTxt = (dif >= 0 ? '+' : '') + money(dif)
+  const fecha = fmtFechaAR(d.fecha)
+  const turno = d.turno ? String(d.turno) : '—'
+  const text =
+    'Cierre de caja — ' + nombre + '\n\n' +
+    'Fecha: ' + fecha + '\n' +
+    'Turno: ' + turno + '\n' +
+    'Cantidad de ventas: ' + (Number(d.cantidadVentas) || 0) + '\n' +
+    'Ventas totales: ' + money(d.totalVentas) + '\n\n' +
+    'Medios de pago:\n' +
+    '  Efectivo: ' + money(mp.efectivo) + '\n' +
+    '  Tarjeta:  ' + money(mp.tarjeta) + '\n' +
+    '  Otros:    ' + money(mp.otros) + '\n\n' +
+    'Cambio inicial: ' + money(d.cambioInicial) + '\n' +
+    'Efectivo declarado: ' + money(d.efectivoDeclarado) + '\n' +
+    'Efectivo neto: ' + money(d.efectivoNeto) + '\n' +
+    'Efectivo esperado: ' + money(d.efectivoEsperado) + '\n' +
+    'Diferencia: ' + difTxt
+  const row = function (l, v, bold, color) {
+    return '<tr>' +
+      '<td style="padding:9px 14px;border-bottom:1px solid #26262c;color:#9a9aa4;font-size:14px">' + l + '</td>' +
+      '<td style="padding:9px 14px;border-bottom:1px solid #26262c;text-align:right;font-size:14px;font-weight:' + (bold ? '700' : '500') + ';color:' + (color || '#e8e8ea') + '">' + v + '</td>' +
+      '</tr>'
+  }
+  const html =
+    '<div style="background:#0f0f0f;padding:24px;font-family:Inter,Segoe UI,system-ui,Arial,sans-serif">' +
+      '<div style="max-width:560px;margin:0 auto;background:#17171a;border:1px solid #262629;border-radius:16px;overflow:hidden">' +
+        '<div style="padding:20px 22px;border-bottom:1px solid #262629">' +
+          '<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#22c55e;font-weight:700">DELPA · Cierre de caja</div>' +
+          '<div style="font-size:19px;color:#fff;font-weight:700;margin-top:4px">' + esc(nombre) + '</div>' +
+          '<div style="font-size:13px;color:#8a8a94;margin-top:3px">' + esc(fecha) + ' · Turno: ' + esc(turno) + '</div>' +
+        '</div>' +
+        '<table style="width:100%;border-collapse:collapse">' +
+          row('Cantidad de ventas', String(Number(d.cantidadVentas) || 0)) +
+          row('Ventas totales', money(d.totalVentas), true) +
+          row('Efectivo', money(mp.efectivo)) +
+          row('Tarjeta', money(mp.tarjeta)) +
+          row('Otros medios', money(mp.otros)) +
+          row('Cambio inicial', money(d.cambioInicial)) +
+          row('Efectivo declarado', money(d.efectivoDeclarado)) +
+          row('Efectivo neto', money(d.efectivoNeto)) +
+          row('Efectivo esperado', money(d.efectivoEsperado)) +
+          row('Diferencia', difTxt, true, difColor) +
+        '</table>' +
+        '<div style="padding:14px 22px;color:#6a6a74;font-size:12px;border-top:1px solid #262629">Enviado automáticamente por DELPA Gestión PRO al cerrar la caja.</div>' +
+      '</div>' +
+    '</div>'
+  return { text, html }
+}
 
 async function sendAlert(node, trig, subject, text) {
   if (!node.alertEmail) return
@@ -792,6 +913,7 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   .tb th{text-align:left;color:var(--mut);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.03em;padding:8px;border-bottom:1px solid var(--bd);white-space:nowrap}
   .tb td{padding:10px 8px;border-bottom:1px solid var(--bd)}
   .tb tr:last-child td{border-bottom:0}
+  .tb tfoot td{border-top:2px solid var(--bd);border-bottom:0;font-weight:600;padding-top:12px}
   .tb tr.me td{background:rgba(34,197,94,.08)}
   .bd{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;font-weight:600;white-space:nowrap}
   .bd.rd{background:rgba(239,68,68,.16);color:#fca5a5} .bd.am{background:rgba(245,158,11,.16);color:#fcd34d}
@@ -820,13 +942,17 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   <div id="app" class="hide">
     <div class="card" style="display:flex;justify-content:space-between;align-items:center">
       <div><div class="logo" style="font-size:19px"><span class="dot"></span> ${biz}</div><span class="mut" id="hbranch" style="font-size:12px">Portal</span></div>
-      <button class="sec" style="width:auto;padding:8px 12px" id="btnOut">Salir</button>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="mut" id="refreshInfo" style="font-size:11px;white-space:nowrap">—</span>
+        <button class="sec" style="width:auto;padding:8px 12px" id="btnOut">Salir</button>
+      </div>
     </div>
     <div class="tabs">
       <button data-t="hoy" class="on">Hoy</button>
       <button data-t="stock">Stock</button>
       <button data-t="red">Red</button>
       <button data-t="historia">Historia</button>
+      <button data-t="cierres">Cierres</button>
     </div>
     <div id="view"></div>
   </div>
@@ -842,7 +968,8 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   function dShort(f){var p=String(f).split('-');return (p[2]||'')+'/'+(p[1]||'');}
   function dLong(f){var p=String(f).split('-');return (+p[2])+' de '+(MES[(+p[1])-1]||'')+'.';}
   function dLongY(f){var p=String(f).split('-');return (+p[2])+' de '+(MES[(+p[1])-1]||'')+'. '+p[0];}
-  function setView(h){var v=document.getElementById('view');v.style.animation='none';v.innerHTML=h;void v.offsetWidth;v.style.animation='fadein .16s ease';}
+  function setView(h){var v=document.getElementById('view');if(window.__silent){v.innerHTML=h;return;}v.style.animation='none';v.innerHTML=h;void v.offsetWidth;v.style.animation='fadein .16s ease';}
+  function fmtDT(iso){var d=new Date(iso);if(isNaN(d.getTime()))return String(iso||'');function p(x){return(x<10?'0':'')+x}return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}
   // ── Charts ──
   var charts=[];
   function clearCharts(){ charts.forEach(function(c){try{c.destroy()}catch(e){}}); charts=[]; }
@@ -882,12 +1009,20 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   document.getElementById('btnOut').onclick=function(){token='';location.reload()};
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){ b.onclick=function(){
     Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(x){x.classList.remove('on')}); b.classList.add('on'); show(b.getAttribute('data-t')); }; });
-  function fail(){setView('<div class="card neg">No se pudo cargar. Probá recargar la página.</div>')}
-  function show(t){ clearCharts(); setView('<p class="mut">Cargando…</p>');
-    if(t==='hoy') Promise.all([api('/status'),api('/stock')]).then(function(a){renderHoy(a[0],a[1])}).catch(fail);
-    else if(t==='stock') renderStock();
-    else if(t==='red') renderRed();
-    else if(t==='historia') api('/historia?dias=30').then(renderHistoria).catch(fail); }
+  function fail(){ if(window.__silent)return; setView('<div class="card neg">No se pudo cargar. Probá recargar la página.</div>')}
+  // ── Auto-refresh (v3.3.4): recarga la pestaña actual cada 60s de forma silenciosa ──
+  var CUR='hoy', lastData=0;
+  function markRefresh(){ lastData=Date.now(); updateAgo(); }
+  function updateAgo(){ var el=document.getElementById('refreshInfo'); if(!el)return; if(!lastData){el.textContent='—';return;} var s=Math.floor((Date.now()-lastData)/1000); el.textContent = s<2 ? 'Actualizado recién' : ('Actualizado hace '+(s<60 ? s+' seg' : Math.floor(s/60)+' min')); }
+  function show(t,silent){ CUR=t; clearCharts(); window.__silent=!!silent; if(!silent) setView('<p class="mut">Cargando…</p>');
+    var done=function(){ markRefresh(); };
+    if(t==='hoy') Promise.all([api('/status'),api('/stock')]).then(function(a){renderHoy(a[0],a[1]);done()}).catch(fail);
+    else if(t==='stock'){ renderStock(); done(); }
+    else if(t==='red'){ renderRed(); done(); }
+    else if(t==='historia') api('/historia?dias=30').then(function(d){renderHistoria(d);done()}).catch(fail);
+    else if(t==='cierres') api('/cashbox-history').then(function(d){renderCierres(d);done()}).catch(fail); }
+  setInterval(updateAgo, 1000);
+  setInterval(function(){ var a=document.getElementById('app'); if(token && a && !a.classList.contains('hide')) show(CUR, true); }, 60000);
   // ── TAB HOY ──
   function kpi(ic,label,val,cls){ return '<div class="b'+(cls?' '+cls:'')+'"><div class="ic">'+ic+'</div><div class="n">'+val+'</div><div class="l">'+label+'</div></div>'; }
   function renderHoy(st,stk){
@@ -942,6 +1077,9 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   // ── TAB STOCK ──
   function keyOf(p){ return (p.n||'').toLowerCase()+'|'+(p.c||'').toLowerCase(); }
   function renderStock(){
+    // En refresh silencioso la estructura ya está en el DOM (#stkTop/#sq/#sl/#bl) → no la
+    // re-pintamos (evita el flash de "Cargando…"); solo se vuelven a llenar los builders.
+    if(!window.__silent || !document.getElementById('sl'))
     setView('<div id="stkTop"></div>'+
       '<div class="card"><h2>Stock unificado</h2><input id="sq" placeholder="Buscar producto…"><div id="activeCat"></div><div id="sl" style="margin-top:12px"><p class="mut">Cargando…</p></div></div>'+
       '<div class="card"><h2>Stock por sucursal</h2><div id="bl"><p class="mut">Cargando…</p></div></div>');
@@ -1092,6 +1230,35 @@ function PORTAL_HTML(slug, businessName, hasNet) {
     var dss=[{label:'Ventas',data:data,borderColor:'#22c55e',backgroundColor:fillGrad('rgba(34,197,94,.28)'),fill:true,pointBackgroundColor:'#22c55e'}];
     if(hasCaja) dss.push({label:'Efectivo',data:h.map(function(x){return Number(x.cajaHoy)||0}),borderColor:'#38bdf8',backgroundColor:'rgba(56,189,248,.06)',fill:false,pointBackgroundColor:'#38bdf8'});
     lineChart('cH',fechas,dss);
+  }
+  // ── TAB CIERRES (v3.3.4) ──
+  function renderCierres(d){
+    window.__cierres=d.cierres||[]; window.__cierresSuc=d.sucursales||[];
+    if(!window.__cierres.length){ setView('<div class="card"><h2>Cierres de caja</h2><p class="mut">Todavía no hay cierres registrados. Van a aparecer acá cuando cierres la caja en el programa.</p></div>'); return; }
+    var multi=window.__cierresSuc.length>1;
+    var opts='<option value="">Todas las sucursales</option>'+window.__cierresSuc.map(function(s){return '<option value="'+esc(s)+'">'+esc(s)+'</option>';}).join('');
+    setView('<div class="card"><h2>Cierres de caja — historial</h2>'+
+      (multi?'<select id="cxSuc" style="width:100%;background:#0b0b0d;border:1px solid var(--bd);border-radius:10px;color:var(--tx);padding:11px;font-size:15px;font-family:inherit;margin-bottom:12px">'+opts+'</select>':'')+
+      '<div id="cxBody"></div></div>');
+    var sel=document.getElementById('cxSuc'); if(sel)sel.onchange=buildCierres;
+    buildCierres();
+  }
+  function buildCierres(){
+    var list=(window.__cierres||[]).slice();
+    var suc=((document.getElementById('cxSuc')||{}).value)||'';
+    if(suc)list=list.filter(function(c){return (c.nodeName||'Local')===suc});
+    var tv=0,te=0,tt=0,to=0,td=0;
+    var rows=list.map(function(c){
+      var v=Number(c.totalVentas)||0,e=Number(c.efectivo)||0,t=Number(c.tarjeta)||0,o=Number(c.otros)||0,df=Number(c.diferencia)||0;
+      tv+=v;te+=e;tt+=t;to+=o;td+=df;
+      var dcls=df>=0?'up':'down';
+      return '<tr><td>'+esc(fmtDT(c.fechaCierre))+'</td><td>'+esc(c.nodeName||'Local')+'</td><td class="r">'+money(v)+'</td><td class="r">'+money(e)+'</td><td class="r">'+money(t)+'</td><td class="r">'+money(o)+'</td><td class="r '+dcls+'">'+(df>=0?'+':'')+money(df)+'</td></tr>';
+    }).join('');
+    var foot='<tr><td colspan="2">Total ('+list.length+')</td><td class="r">'+money(tv)+'</td><td class="r">'+money(te)+'</td><td class="r">'+money(tt)+'</td><td class="r">'+money(to)+'</td><td class="r '+(td>=0?'up':'down')+'">'+(td>=0?'+':'')+money(td)+'</td></tr>';
+    var el=document.getElementById('cxBody'); if(!el)return;
+    el.innerHTML = rows
+      ? '<div style="overflow-x:auto"><table class="tb"><thead><tr><th>Fecha</th><th>Sucursal</th><th class="r">Ventas</th><th class="r">Efectivo</th><th class="r">Tarjeta</th><th class="r">Otros</th><th class="r">Diferencia</th></tr></thead><tbody>'+rows+'</tbody><tfoot>'+foot+'</tfoot></table></div>'
+      : '<p class="mut">Sin cierres para esta sucursal.</p>';
   }
 </script></body></html>`
 }
