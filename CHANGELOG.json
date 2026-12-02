@@ -1,4 +1,12 @@
 {
+  "v3.3.5": {
+    "fecha": "2026-12-02",
+    "titulo": "Ticket de cierre e email corregido",
+    "novedades": [
+      "Eliminado el error de API key de Resend en cierre de caja",
+      "Ticket de cierre de caja imprimible en papel térmico 80mm"
+    ]
+  },
   "v3.3.4": {
     "fecha": "2026-12-01",
     "titulo": "Historial de cierres y portal en tiempo real",

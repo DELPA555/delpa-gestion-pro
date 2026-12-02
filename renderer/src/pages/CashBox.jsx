@@ -166,6 +166,80 @@ ${manualMovements.length > 0 ? `
 </html>`
 }
 
+// Ticket de cierre para impresora térmica de 80mm (v3.3.5).
+// Texto negro sobre blanco, monospace, @page 80mm. Pensado para rollo continuo.
+function generateTicket80mm(data, biz) {
+  const { cashbox: cb, byMethod = [], totalSales = 0, allSales = [] } = data
+  const fmt = v => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(v || 0)
+  const bizName = (biz && (biz.business_name || biz.businessName)) || 'DELPA Gestión PRO'
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const fecha = cb && cb.closed_at ? new Date(cb.closed_at).toLocaleString('es-AR') : new Date().toLocaleString('es-AR')
+  // Buckets de medios de pago: efectivo / tarjeta / otros (mismo criterio que el main)
+  let efc = 0, tar = 0, otr = 0
+  for (const m of byMethod) {
+    const pm = String(m.payment_method || '').toLowerCase()
+    const amt = Number(m.total) || 0
+    if (/efectivo/.test(pm)) efc += amt
+    else if (/tarjeta|d[eé]bito|cr[eé]dito|visa|master|posnet/.test(pm)) tar += amt
+    else otr += amt
+  }
+  const cantidad = allSales.length
+  const cambio = Number(cb && cb.cambioInicial) || 0
+  const esperado = Number(cb && (cb.closing_cash != null ? cb.closing_cash : cb.expectedCash)) || 0
+  const declarado = Number(cb && cb.real_cash) || 0
+  const diff = Number(cb && cb.difference) || 0
+  const turno = cb && cb.shift ? cb.shift : ''
+  const row = (l, v) => `<div class="r"><span>${esc(l)}</span><span>${esc(v)}</span></div>`
+  const sep = '<div class="sep">--------------------------------</div>'
+
+  return `<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Ticket cierre</title>
+<style>
+  @page { margin: 2mm; size: 80mm auto; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+  body { font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.35; }
+  .ticket { width: 72mm; max-width: 72mm; margin: 0 auto; padding: 2mm 0; }
+  .c { text-align: center; }
+  .biz { font-size: 13px; font-weight: bold; text-transform: uppercase; }
+  .ttl { font-weight: bold; margin: 3px 0 1px; }
+  .sep { white-space: nowrap; overflow: hidden; letter-spacing: 0; margin: 3px 0; }
+  .r { display: flex; justify-content: space-between; gap: 6px; }
+  .r span:last-child { text-align: right; white-space: nowrap; }
+  .big { font-size: 12px; font-weight: bold; }
+  .foot { margin-top: 6px; font-size: 10px; }
+  .print-btn { display: block; margin: 10px auto; padding: 7px 18px; font: inherit; cursor: pointer; }
+  @media print { .print-btn { display: none !important; } }
+</style></head>
+<body>
+<div class="ticket">
+  <div class="c biz">${esc(bizName)}</div>
+  <div class="c">Cierre de caja${turno ? ' · Turno ' + esc(turno) : ''}</div>
+  <div class="c">${esc(fecha)}</div>
+  ${sep}
+  <div class="ttl">VENTAS DEL DIA</div>
+  ${row('Total', fmt(totalSales))}
+  ${row('Cantidad', String(cantidad))}
+  ${sep}
+  <div class="ttl">MEDIOS DE PAGO</div>
+  ${row('Efectivo', fmt(efc))}
+  ${row('Tarjeta', fmt(tar))}
+  ${row('Otros', fmt(otr))}
+  ${sep}
+  <div class="ttl">CAJA</div>
+  ${row('Cambio inicial', fmt(cambio))}
+  ${row('Efectivo esperado', fmt(esperado))}
+  ${row('Declarado', fmt(declarado))}
+  <div class="r big"><span>Diferencia</span><span>${diff >= 0 ? '+' : ''}${esc(fmt(diff))}</span></div>
+  <div class="c big">${diff >= 0 ? 'OK - CAJA CUADRADA' : 'DESCUADRE'}</div>
+  ${sep}
+  <div class="c foot">DELPA Gestion PRO</div>
+</div>
+<button class="print-btn" onclick="window.print()">Imprimir</button>
+<script>window.onload=function(){setTimeout(function(){window.print()},250)}</script>
+</body></html>`
+}
+
 export default function CashBox() {
   const { user } = useAuth()
   const [cashboxes, setCashboxes] = useState([])   // all open cashboxes
@@ -329,6 +403,19 @@ export default function CashBox() {
     } catch { toast.error('Error al generar informe') }
   }
 
+  // Ticket de cierre optimizado para impresora térmica de 80mm (v3.3.5).
+  const printClosingTicket = async (cbId) => {
+    try {
+      const [data, bizData] = await Promise.all([api.cashbox.report(cbId), api.settings.getAll()])
+      if (!data) return toast.error('No se pudo cargar el cierre')
+      const html = generateTicket80mm(data, bizData)
+      const w = window.open('', '_blank', 'width=360,height=640')
+      w.document.write(html)
+      w.document.close()
+      w.focus()
+    } catch { toast.error('Error al generar el ticket') }
+  }
+
   const inputCls = 'input-field w-full bg-[#0a0a0a] border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-600 no-drag'
 
   return (
@@ -415,7 +502,11 @@ export default function CashBox() {
           <div className="space-y-4">
             <EmptyState icon={Wallet} title="Sin caja abierta" subtitle="Abrí la caja para empezar a registrar ventas y gastos del día" />
             {lastClosedId && (
-              <div className="flex justify-center">
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={() => printClosingTicket(lastClosedId)}
+                  className="no-drag flex items-center gap-2 px-4 py-2 text-sm border border-emerald-600/40 rounded-lg text-emerald-300 hover:text-white hover:border-emerald-500 hover:bg-emerald-600/10 transition-colors">
+                  <Printer size={14} /> Imprimir ticket (80mm)
+                </button>
                 <button onClick={() => printClosingReport(lastClosedId)}
                   className="no-drag flex items-center gap-2 px-4 py-2 text-sm border border-border rounded-lg text-zinc-400 hover:text-white hover:border-zinc-500 transition-colors">
                   <Printer size={14} /> Imprimir informe de cierre
