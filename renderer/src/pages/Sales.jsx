@@ -814,6 +814,16 @@ export default function Sales() {
   }, [barcodeEnabled, handleBarcodeInput])
   // ─────────────────────────────────────────────────────────────────────────────
 
+  // Al montar la página (o volver a ella desde otra ruta), enfocar el buscador automáticamente
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (searchRef.current && !searchRef.current.disabled && !searchRef.current.readOnly) {
+        try { searchRef.current.focus() } catch {}
+      }
+    }, 120)
+    return () => clearTimeout(t)
+  }, [])
+
   // Red de seguridad anti "buscador bloqueado": al cerrar un modal o completar una acción,
   // el elemento que tenía el foco se desmonta y el foco cae al <body>; el buscador queda
   // visualmente normal pero no recibe teclas hasta hacer click. Si el foco se pierde del
