@@ -1,4 +1,11 @@
 {
+  "v3.3.9": {
+    "fecha": "2026-12-03",
+    "titulo": "Avisos de Caja Grande por email",
+    "novedades": [
+      "Los avisos automáticos de Caja Grande (movimientos, transferencias y cierre) ahora se envían correctamente por email"
+    ]
+  },
   "v3.3.8": {
     "fecha": "2026-12-02",
     "titulo": "Cierre con PDF y detalle del historial",

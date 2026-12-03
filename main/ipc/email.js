@@ -1075,14 +1075,21 @@ function getBizBasic(db) {
   }
 }
 
+// Destinatario de los avisos automáticos de Caja Grande (v3.3.9). Los clientes ya no tienen
+// SMTP local, así que estos emails salen por sendEmail (Resend, mailer.js) usando la API key
+// que el VPS sincroniza por el ping. El destinatario es el email de reportes (email_to), con
+// fallback al email de alertas del portal. Si no hay ninguno, no se manda nada.
+function getNotifyEmail(db) {
+  const get = (k) => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value || ''
+  return (get('email_to') || get('portal_alert_email') || get('alert_email') || '').trim()
+}
+
 // Email automático por cada movimiento de la Caja Grande (fire-and-forget)
 async function sendMainCashboxMovementAsync({ type, description, amount, balanceBefore, balanceAfter }) {
   try {
-    const s = getEmailConfig()
-    if (!s.email_user && !s.email_from) return
-    if (!s.email_pass || !s.email_to) return
-
     const db = getDB()
+    const alertEmail = getNotifyEmail(db)
+    if (!alertEmail) return
     const biz = getBizBasic(db)
     const bizName = biz.business_name || 'DELPA'
     const fmt = v => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(v || 0)
@@ -1113,10 +1120,9 @@ async function sendMainCashboxMovementAsync({ type, description, amount, balance
       <p style="color:#aaa;font-size:11px;margin-top:20px;border-top:1px solid #eee;padding-top:8px">Aviso automático de DELPA Gestión PRO.</p>
     </div>`
 
-    const transporter = buildTransporter(s)
-    await transporter.sendMail({
-      from: `"${bizName}" <${s.email_user || s.email_from}>`,
-      to: s.email_to,
+    await sendEmail({
+      to: alertEmail,
+      fromName: bizName,
       subject: `Caja Grande — ${tipoLabel} ${signed} — ${bizName}`,
       html,
     })
@@ -1128,11 +1134,9 @@ async function sendMainCashboxMovementAsync({ type, description, amount, balance
 // Email de transferencia automática al cerrar la caja chica (fire-and-forget)
 async function sendMainCashboxTransferAsync({ shift, amount, balanceBefore, balanceAfter }) {
   try {
-    const s = getEmailConfig()
-    if (!s.email_user && !s.email_from) return
-    if (!s.email_pass || !s.email_to) return
-
     const db = getDB()
+    const alertEmail = getNotifyEmail(db)
+    if (!alertEmail) return
     const biz = getBizBasic(db)
     const bizName = biz.business_name || 'DELPA'
     const fmt = v => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(v || 0)
@@ -1159,10 +1163,9 @@ async function sendMainCashboxTransferAsync({ shift, amount, balanceBefore, bala
       <p style="color:#aaa;font-size:11px;margin-top:20px;border-top:1px solid #eee;padding-top:8px">Aviso automático de DELPA Gestión PRO.</p>
     </div>`
 
-    const transporter = buildTransporter(s)
-    await transporter.sendMail({
-      from: `"${bizName}" <${s.email_user || s.email_from}>`,
-      to: s.email_to,
+    await sendEmail({
+      to: alertEmail,
+      fromName: bizName,
       subject: `Caja Grande — INGRESO ${fmt(amount)} — Cierre ${shiftLabel}`,
       html,
     })
@@ -1174,11 +1177,9 @@ async function sendMainCashboxTransferAsync({ shift, amount, balanceBefore, bala
 // Email de cierre de Caja Grande con resumen del día (fire-and-forget)
 async function sendMainCashboxClosingAsync(opening, movements) {
   try {
-    const s = getEmailConfig()
-    if (!s.email_user && !s.email_from) return
-    if (!s.email_pass || !s.email_to) return
-
     const db = getDB()
+    const alertEmail = getNotifyEmail(db)
+    if (!alertEmail) return
     const biz = getBizBasic(db)
     const bizName = biz.business_name || 'DELPA'
     const fmt = v => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(v || 0)
@@ -1220,10 +1221,9 @@ async function sendMainCashboxClosingAsync(opening, movements) {
       <p style="color:#aaa;font-size:11px;margin-top:20px;border-top:1px solid #eee;padding-top:8px">Generado por DELPA Gestión PRO.</p>
     </div>`
 
-    const transporter = buildTransporter(s)
-    await transporter.sendMail({
-      from: `"${bizName}" <${s.email_user || s.email_from}>`,
-      to: s.email_to,
+    await sendEmail({
+      to: alertEmail,
+      fromName: bizName,
       subject: `Cierre Caja Grande — ${fmtDateAR(opening.closed_at || Date.now())} — ${bizName}`,
       html,
     })
