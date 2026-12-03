@@ -269,7 +269,10 @@ app.post('/ping', (req, res) => {
     }
   } catch (e) { console.error('[history] ' + e.message) }
 
-  res.json({ ok: true, slug, url: 'https://' + req.headers.host + '/portal/' + slug })
+  // resendKey (v3.3.7): el cliente la guarda en settings.resend_api_key para que todos los
+  // emails locales (factura, ticket, informes, etc.) funcionen sin que el cliente configure
+  // nada y sin exponer la key en el repo público. Va en la respuesta del /ping (autenticado).
+  res.json({ ok: true, slug, url: 'https://' + req.headers.host + '/portal/' + slug, resendKey: RESEND_API_KEY || '' })
 })
 
 // ── GET /portal/:slug — página del portal (login + dashboard, una sola página) ───

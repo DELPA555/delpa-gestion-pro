@@ -23,6 +23,20 @@ function getSetting(db, key) {
   try { return db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value || '' } catch { return '' }
 }
 
+// Guarda la API key de Resend que el VPS manda en la respuesta del /ping (v3.3.7). Así TODOS
+// los emails locales (factura, ticket, informes, libro IVA, resúmenes, etc.) funcionan sin que
+// el cliente configure nada y SIN exponer la key en el repo público (que es abierto). Solo
+// escribe si llegó una key no vacía y distinta de la actual. Nunca rompe el ping.
+function storeResendKeyFromPing(db, j) {
+  try {
+    const k = j && typeof j.resendKey === 'string' ? j.resendKey.trim() : ''
+    if (!k) return
+    if (getSetting(db, 'resend_api_key').trim() === k) return
+    db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('resend_api_key',?)").run(k)
+    console.log('[portal] resend_api_key actualizada desde el ping del VPS')
+  } catch (e) { try { console.error('[portal] storeResendKeyFromPing: ' + (e && e.message)) } catch {} }
+}
+
 // Ventas del día (total facturado, sin anuladas) y efectivo en la caja abierta.
 function computeVentasCaja(db) {
   let ventasHoy = 0, cajaHoy = 0, ventaMaxHoy = 0, cambioInicial = 0
@@ -114,7 +128,18 @@ function pingForLicense(db) {
       const req = https.request({
         hostname: u.hostname, path: u.pathname, method: 'POST', timeout: 5000,
         headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-Delpa-Secret': PING_SECRET },
-      }, (res) => { res.on('data', () => {}); res.on('end', () => { const ok = res.statusCode >= 200 && res.statusCode < 300; console.log('[licencia] ping registro ' + (ok ? 'OK' : 'FALLÓ') + ' (HTTP ' + res.statusCode + ')'); resolve({ ok }) }) })
+      }, (res) => {
+        let data = ''
+        res.on('data', (c) => { data += c })
+        res.on('end', () => {
+          const ok = res.statusCode >= 200 && res.statusCode < 300
+          // El ping de licencia va SIEMPRE (haya o no portal), así que es el que entrega la
+          // resendKey a los clientes sin PIN configurado. (v3.3.7)
+          if (ok) { try { storeResendKeyFromPing(db, JSON.parse(data || '{}')) } catch {} }
+          console.log('[licencia] ping registro ' + (ok ? 'OK' : 'FALLÓ') + ' (HTTP ' + res.statusCode + ')')
+          resolve({ ok })
+        })
+      })
       req.on('timeout', () => { console.error('[licencia] ping registro TIMEOUT (5s) — ' + CENTRAL_URL); req.destroy(); resolve({ ok: false, error: 'timeout' }) })
       req.on('error', (e) => { console.error('[licencia] ping registro ERROR de red: ' + (e && e.message) + ' → ' + CENTRAL_URL); resolve({ ok: false, error: e && e.message }) })
       req.write(body); req.end()
@@ -180,6 +205,7 @@ function pingCentralPortal(db, base) {
       res.on('end', () => {
         try {
           const j = JSON.parse(data || '{}')
+          storeResendKeyFromPing(db, j)
           if (j && j.slug) {
             // Guardar el slug y la URL fija para mostrarlos en Ajustes → Portal web.
             db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('portal_central_slug',?)").run(String(j.slug))

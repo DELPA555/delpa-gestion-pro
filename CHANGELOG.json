@@ -1,4 +1,11 @@
 {
+  "v3.3.7": {
+    "fecha": "2026-12-02",
+    "titulo": "Emails sin configuración",
+    "novedades": [
+      "Todos los emails (factura, ticket, informes, resúmenes, libro IVA) funcionan automáticamente sin tener que configurar nada"
+    ]
+  },
   "v3.3.6": {
     "fecha": "2026-12-02",
     "titulo": "Botón Probar envío corregido",
