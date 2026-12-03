@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import Tour from '@/components/Tour'
 import TrainingBanner from '@/components/TrainingBanner'
 import { MAIN_TOUR, MODULE_TOURS } from '@/lib/tourSteps'
+import { RUBROS } from '@/lib/rubros'
 
 const ACCENT = '#e91e8c'
 
@@ -15,12 +16,18 @@ function TourHost() {
   const [steps, setSteps] = useState(null)
   const [isMain, setIsMain] = useState(false)
   const [askModal, setAskModal] = useState(false)
+  const [rubroModal, setRubroModal] = useState(false)   // selección de rubro (antes del tour)
   const activeRef = useRef(false)   // ¿hay un tour abierto ya? (evita abrir dos)
 
   useEffect(() => {
-    // Auto-inicio: solo si nunca vio ni saltó el tour principal.
-    Promise.all([api.settings.get('tour_completed'), api.settings.get('tour_skipped')])
-      .then(([done, skipped]) => { if (done !== '1' && skipped !== '1') setAskModal(true) })
+    // Auto-inicio: solo si nunca vio ni saltó el tour principal. Antes del tour, si el
+    // negocio todavía no eligió rubro, pedimos el rubro primero (obligatorio).
+    Promise.all([api.settings.get('tour_completed'), api.settings.get('tour_skipped'), api.settings.get('rubro')])
+      .then(([done, skipped, rubro]) => {
+        if (done === '1' || skipped === '1') return
+        if (!rubro) setRubroModal(true)   // elige rubro → luego el tour
+        else setAskModal(true)
+      })
       .catch(() => {})
     const onStart = (e) => {
       // Guard: si ya hay un tour activo, no abrimos otro encima.
@@ -35,6 +42,8 @@ function TourHost() {
 
   const startMain = () => { setAskModal(false); activeRef.current = true; setIsMain(true); setSteps(MAIN_TOUR) }
   const laterMain = () => { setAskModal(false); api.settings.set('tour_skipped', '1').catch(() => {}) }
+  // Al elegir el rubro: se guarda y RECIÉN ahí se ofrece el tour.
+  const chooseRubro = (v) => { api.settings.set('rubro', v).catch(() => {}); setRubroModal(false); setAskModal(true) }
 
   const close = (reason) => {
     if (isMain) {
@@ -47,6 +56,23 @@ function TourHost() {
 
   return (
     <>
+      {rubroModal && (
+        <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-zinc-900 p-6">
+            <h3 className="text-xl font-bold text-white text-center">¿A qué se dedica tu negocio?</h3>
+            <p className="mt-1.5 mb-5 text-sm text-zinc-400 text-center">Vamos a personalizar el sistema según tu rubro</p>
+            <div className="space-y-2">
+              {RUBROS.map((r) => (
+                <button key={r.v} onClick={() => chooseRubro(r.v)}
+                  className="no-drag w-full text-left rounded-xl border border-border bg-zinc-900 px-4 py-3 transition-colors hover:border-accent hover:bg-white/5">
+                  <div className="text-sm font-semibold text-white">{r.label}</div>
+                  <div className="mt-0.5 text-xs text-zinc-500">{r.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {askModal && (
         <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-sm rounded-2xl border p-6 text-center" style={{ background: '#181818', borderColor: ACCENT }}>

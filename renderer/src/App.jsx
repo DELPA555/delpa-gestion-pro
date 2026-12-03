@@ -46,8 +46,9 @@ import { toast } from 'sonner'
 // Fallback mientras carga el chunk de una página.
 function PageLoading() {
   return (
-    <div className="flex items-center justify-center h-[60vh]">
-      <div className="w-6 h-6 border-2 border-zinc-700 border-t-accent rounded-full animate-spin" />
+    <div className="flex flex-col items-center justify-center gap-3 h-[60vh]">
+      <div className="w-8 h-8 border-4 border-zinc-800 border-t-accent rounded-full animate-spin" />
+      <p className="text-sm text-zinc-400">Cargando...</p>
     </div>
   )
 }

@@ -257,6 +257,7 @@ function createTables(db) {
     CREATE INDEX IF NOT EXISTS idx_expenses_created_at ON expenses(created_at);
     CREATE INDEX IF NOT EXISTS idx_expenses_cashbox_id ON expenses(cashbox_id);
     CREATE INDEX IF NOT EXISTS idx_purchases_supplier_id ON purchases(supplier_id);
+    CREATE INDEX IF NOT EXISTS idx_purchases_created_at ON purchases(created_at);
     CREATE INDEX IF NOT EXISTS idx_audit_log_module ON audit_log(module);
     CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
