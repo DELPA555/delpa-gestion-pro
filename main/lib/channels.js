@@ -43,7 +43,7 @@ const CHANNELS = [
   'invoices:list', 'invoices:create',
   'audit:list',
   'orders:list', 'orders:get', 'orders:create', 'orders:update', 'orders:delete',
-  'email:sendReport', 'email:test', 'email:sendSaleInvoice', 'email:sendStockReport',
+  'email:sendReport', 'email:test', 'email:testCentral', 'email:sendSaleInvoice', 'email:sendStockReport',
   'settings:get', 'settings:set', 'settings:getAll',
   'googledrive:auth', 'googledrive:backup', 'googledrive:status', 'googledrive:disconnect', 'googledrive:clearTokens',
   'afip:generarCAE', 'afip:consultarUltimoComprobante', 'afip:status', 'afip:testConexion',

@@ -259,6 +259,21 @@ function sendEvento(db, tipo, datos) {
   } catch (e) { try { console.error('[evento] sendEvento excepción: ' + (e && e.message)) } catch {} }
 }
 
+// Envía un email de PRUEBA por el servidor central y DEVUELVE el resultado real
+// (a diferencia de sendEvento, que es fire-and-forget). Lo usa el botón "Probar envío"
+// de Ajustes → Email: desde v3.3.3 el cliente no tiene API key de Resend local, así que
+// el test tiene que salir por el VPS igual que el email de cierre. Nunca rechaza.
+function sendTestEmail(db, toEmail) {
+  const slug = getSetting(db, 'portal_central_slug').trim()
+  const pin = getSetting(db, 'portal_pin').trim()
+  if (!slug || !pin) return Promise.resolve({ ok: false, error: 'El portal web no está configurado (falta el PIN). Configuralo en Ajustes → Portal web para poder enviar emails.' })
+  const alertEmail = String(toEmail || getSetting(db, 'portal_alert_email') || '').trim()
+  if (!alertEmail) return Promise.resolve({ ok: false, error: 'Falta el email destinatario.' })
+  return postJson('/evento', { slug, tipo: 'test_email', datos: { alertEmail } }, 15000)
+    .then((r) => (r && r.ok === false ? { ok: false, error: r.error || 'El servidor central rechazó el envío' } : { ok: true }))
+    .catch((e) => ({ ok: false, error: 'No se pudo enviar por el servidor central: ' + (e && e.message || String(e)) }))
+}
+
 // Stock local en formato plano para los endpoints de red del VPS.
 function buildFlatStock(db) {
   try {
@@ -299,4 +314,4 @@ function syncRedPrecios(db) {
   } catch (e) { return Promise.resolve({ ok: false, error: e.message }) }
 }
 
-module.exports = { pingCentralPortal, pingNow, pingForLicense, sendEvento, PING_SECRET, CENTRAL_BASE, syncRedStock, syncRedPrecios }
+module.exports = { pingCentralPortal, pingNow, pingForLicense, sendEvento, sendTestEmail, PING_SECRET, CENTRAL_BASE, syncRedStock, syncRedPrecios }

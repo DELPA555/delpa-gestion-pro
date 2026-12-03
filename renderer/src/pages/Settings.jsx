@@ -665,9 +665,11 @@ export default function Settings() {
     setEmailTesting(true)
     try {
       await saveEmail()
-      const res = await api.email.test()
+      // El email sale por el servidor central (VPS), no por Resend local (el cliente ya no
+      // tiene API key local desde v3.3.3). Prueba el envío real a la dirección indicada.
+      const res = await api.email.testCentral(emailForm.email_to)
       if (res?.ok) toast.success(`Email de prueba enviado a ${emailForm.email_to}`)
-      else toast.error(`Error: ${res?.error || 'Error desconocido'}`)
+      else toast.error(res?.error || 'No se pudo enviar el email de prueba')
     } catch (e) { toast.error(e.message || 'Error al enviar') }
     finally { setEmailTesting(false) }
   }

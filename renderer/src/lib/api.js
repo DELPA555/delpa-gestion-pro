@@ -180,6 +180,7 @@ export const api = {
   email: {
     sendReport: (cashboxId) => inv('email:sendReport', cashboxId),
     test: () => inv('email:test'),
+    testCentral: (toEmail) => inv('email:testCentral', toEmail),
     sendSaleInvoice: (d) => inv('email:sendSaleInvoice', d),
     sendTicket: (d) => inv('email:sendTicket', d),
     saveTicketPDF: (saleId) => inv('email:saveTicketPDF', saleId),

@@ -438,6 +438,16 @@ ipcMain.handle('email:sendReport', async (_, cashboxId) => {
   catch (e) { return { ok: false, error: e.message } }
 })
 
+// Email de prueba por el servidor central (v3.3.6). El cliente ya no tiene API key de
+// Resend local (oculta desde v3.3.3), así que "Probar envío" sale por el VPS igual que
+// el email de cierre. Devuelve { ok, error? } con el resultado real del envío.
+ipcMain.handle('email:testCentral', async (_, toEmail) => {
+  try {
+    const { sendTestEmail } = require('../lib/centralPortalPing')
+    return await sendTestEmail(getDB(), toEmail)
+  } catch (e) { return { ok: false, error: e.message } }
+})
+
 ipcMain.handle('email:test', async () => {
   const s = getEmailConfig()
   try {

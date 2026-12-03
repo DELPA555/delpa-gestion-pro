@@ -1,4 +1,11 @@
 {
+  "v3.3.6": {
+    "fecha": "2026-12-02",
+    "titulo": "Botón Probar envío corregido",
+    "novedades": [
+      "El botón 'Probar envío' de Ajustes → Email ahora manda un email de prueba real por el servidor central (ya no pide API key de Resend)"
+    ]
+  },
   "v3.3.5": {
     "fecha": "2026-12-02",
     "titulo": "Ticket de cierre e email corregido",

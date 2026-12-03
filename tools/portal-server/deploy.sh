@@ -554,6 +554,32 @@ app.post('/evento', secretAuth, async (req, res) => {
     return res.status(r.ok ? 200 : 502).json({ ...r, saved: true })
   }
 
+  // test_email (v3.3.6): email de prueba disparado desde Ajustes → Email del cliente,
+  // para verificar que el envío por el servidor central llega. Destinatario: d.alertEmail
+  // del payload (fallback al del nodo). No persiste nada. Devuelve el resultado real.
+  if (tipo === 'test_email') {
+    const dest = String(d.alertEmail || node.alertEmail || '').trim()
+    if (!dest) return res.json({ ok: false, skipped: true, error: 'Falta el email destinatario.' })
+    const subject = '✅ Email de prueba — ' + nombre
+    const text = 'Este es un email de prueba de DELPA Gestión PRO para ' + nombre + '.\n\n' +
+      'Si lo recibiste, los cierres de caja y las alertas van a llegar a esta dirección (' + dest + ') sin problemas.\n\n' +
+      'Enviado por el servidor central de DELPA (Resend).'
+    const html = '<div style="background:#0f0f0f;padding:24px;font-family:Inter,Segoe UI,system-ui,Arial,sans-serif">' +
+      '<div style="max-width:520px;margin:0 auto;background:#17171a;border:1px solid #262629;border-radius:16px;overflow:hidden">' +
+        '<div style="padding:22px">' +
+          '<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#22c55e;font-weight:700">DELPA · Email de prueba</div>' +
+          '<div style="font-size:19px;color:#fff;font-weight:700;margin-top:6px">' + esc(nombre) + '</div>' +
+          '<p style="font-size:14px;color:#c7c7cf;line-height:1.6;margin:14px 0 0">¡Funciona! 🎉 Este es un email de prueba. Los cierres de caja y las alertas van a llegar a <b style="color:#fff">' + esc(dest) + '</b> sin que tengas que configurar nada más.</p>' +
+        '</div>' +
+        '<div style="padding:14px 22px;color:#6a6a74;font-size:12px;border-top:1px solid #262629">Enviado por el servidor central de DELPA Gestión PRO (Resend).</div>' +
+      '</div>' +
+    '</div>'
+    const r = await resendSend(dest, subject, text, html)
+    if (r.ok) console.log('[evento] test_email -> ' + dest + ' (resend id ' + (r.id || '?') + ')')
+    else console.error('[evento] test_email FALLO: ' + (r.error || 'desconocido'))
+    return res.status(r.ok ? 200 : 502).json(r)
+  }
+
   if (!node.alertEmail) return res.json({ ok: false, skipped: true, error: 'el negocio no tiene email de alertas' })
   let subject = '', text = ''
   switch (tipo) {
