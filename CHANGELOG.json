@@ -1,4 +1,14 @@
 {
+  "v3.3.8": {
+    "fecha": "2026-12-02",
+    "titulo": "Cierre con PDF y detalle del historial",
+    "novedades": [
+      "El email de cierre ahora incluye gastos, transferido a Caja Grande y ganancia neta",
+      "El email de cierre adjunta el informe A4 en PDF",
+      "El historial de cierres ahora abre el detalle de cada cierre con sus ventas",
+      "Desde el detalle podés reenviar el informe por email o imprimirlo"
+    ]
+  },
   "v3.3.7": {
     "fecha": "2026-12-02",
     "titulo": "Emails sin configuración",

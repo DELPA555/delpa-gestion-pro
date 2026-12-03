@@ -317,11 +317,10 @@ function buildSummaryEmailHtml(data, biz) {
   </div>`
 }
 
-async function sendCashboxReport(cashboxId) {
-  const s = getEmailConfig()
-  if (!s.email_user && !s.email_from) return false
-  if (!s.email_pass || !s.email_to)  return false
-
+// Reúne los datos del cierre y construye el HTML del informe (resumen + A4 completo).
+// Factorizado (v3.3.8) para reutilizarlo tanto en el email local (sendCashboxReport) como
+// en el PDF adjunto del email de cierre que sale por el VPS (generateCashboxReportPdfBase64).
+async function assembleCashboxReport(cashboxId) {
   const db = getDB()
   const cashbox    = db.prepare('SELECT * FROM cashbox WHERE id=?').get(cashboxId)
   // Resumen por medio de pago split-aware (contempla sale_payments igual que la app)
@@ -409,6 +408,25 @@ async function sendCashboxReport(cashboxId) {
   }
   const summaryHtml = buildSummaryEmailHtml(reportData, biz)
   const fullHtml    = buildFullReportHTML(reportData, biz)
+  return { cashbox, biz, reportData, summaryHtml, fullHtml }
+}
+
+// Genera el informe A4 del cierre como PDF y lo devuelve en base64 (para adjuntarlo al email
+// de cierre que sale por el VPS). Best-effort: devuelve '' si algo falla (nunca rompe el cierre).
+async function generateCashboxReportPdfBase64(cashboxId) {
+  try {
+    const { fullHtml } = await assembleCashboxReport(cashboxId)
+    const pdf = await generatePDF(fullHtml)
+    return pdf ? Buffer.from(pdf).toString('base64') : ''
+  } catch (e) { try { console.error('[Email] generateCashboxReportPdfBase64:', e.message) } catch {}; return '' }
+}
+
+async function sendCashboxReport(cashboxId) {
+  const s = getEmailConfig()
+  if (!s.email_user && !s.email_from) return false
+  if (!s.email_pass || !s.email_to)  return false
+
+  const { biz, summaryHtml, fullHtml } = await assembleCashboxReport(cashboxId)
 
   let pdfBuffer = null
   try { pdfBuffer = await generatePDF(fullHtml) } catch (e) {
@@ -1214,4 +1232,4 @@ async function sendMainCashboxClosingAsync(opening, movements) {
   }
 }
 
-module.exports = { sendCashboxReport, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync }
+module.exports = { sendCashboxReport, generateCashboxReportPdfBase64, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync }

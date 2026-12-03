@@ -258,12 +258,27 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
   // Historial de cierres (v3.3.4): registro denormalizado persistente para la página de historial.
   try {
     db.prepare(`INSERT INTO cashbox_history
-      (fechaApertura, fechaCierre, turno, cambioInicial, efectivoDeclarado, efectivoEsperado,
-       efectivoNeto, diferencia, totalVentas, cantidadVentas, efectivo, tarjeta, otros)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(cashbox.opened_at || '', fechaCierre, cashbox.shift || '', cambio, effectiveRealCash, expected,
-        efectivoNeto, diff, totalVentas, cantidadVentas, medios.efectivo, medios.tarjeta, medios.otros)
+      (cashboxId, fechaApertura, fechaCierre, turno, cambioInicial, efectivoDeclarado, efectivoEsperado,
+       efectivoNeto, diferencia, totalVentas, cantidadVentas, efectivo, tarjeta, otros, gastos, transferido)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(cashboxId, cashbox.opened_at || '', fechaCierre, cashbox.shift || '', cambio, effectiveRealCash, expected,
+        efectivoNeto, diff, totalVentas, cantidadVentas, medios.efectivo, medios.tarjeta, medios.otros,
+        cashExpenses, (transfer?.amount || 0))
   } catch (e) { try { require('./techLogs').logTech('error', 'caja', 'Fallo guardando historial de cierre: ' + e.message, e.stack) } catch {} }
+
+  // Informe A4 del cierre como PDF (base64) para adjuntarlo al email (v3.3.8). Best-effort:
+  // si falla la generación, el email igual sale (sin adjunto). Se genera con el mismo HTML
+  // que el botón "Imprimir informe A4" vía Electron printToPDF (no puppeteer).
+  let pdfBase64 = ''
+  try { pdfBase64 = await require('./email').generateCashboxReportPdfBase64(cashboxId) } catch (e) {
+    try { require('./techLogs').logTech('warn', 'email', 'No se pudo generar el PDF del cierre: ' + e.message) } catch {}
+  }
+  // El /evento del VPS acepta hasta ~6mb; si el PDF quedó enorme (día con muchísimas ventas),
+  // lo omitimos para que el email igual salga (sin adjunto) en vez de que el POST sea rechazado.
+  if (pdfBase64 && pdfBase64.length > 4500000) {
+    try { require('./techLogs').logTech('warn', 'email', 'PDF del cierre demasiado grande (' + pdfBase64.length + ' bytes), se envía el email sin adjunto') } catch {}
+    pdfBase64 = ''
+  }
 
   // Email de cierre de caja (v3.3.4): se enruta por el servidor central (VPS vía Resend),
   // igual que las alertas. Antes salía por la config local de Resend del cliente — que
@@ -281,6 +296,10 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
       mediosPago: medios,
       totalVentas,
       cantidadVentas,
+      gastos: cashExpenses,
+      transferido: (transfer?.amount || 0),
+      gananciaNeta: totalVentas - cashExpenses,
+      pdfBase64,
       alertEmail,
     })
   } catch (e) { try { require('./techLogs').logTech('error', 'email', 'Fallo envío email de cierre de caja: ' + e.message, e.stack) } catch {} }

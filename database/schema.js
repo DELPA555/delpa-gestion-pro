@@ -298,12 +298,14 @@ function createTables(db) {
 
     CREATE TABLE IF NOT EXISTS cashbox_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cashboxId INTEGER,
       fechaApertura TEXT, fechaCierre TEXT, turno TEXT,
       cambioInicial REAL DEFAULT 0, efectivoDeclarado REAL DEFAULT 0,
       efectivoEsperado REAL DEFAULT 0, efectivoNeto REAL DEFAULT 0,
       diferencia REAL DEFAULT 0, totalVentas REAL DEFAULT 0,
       cantidadVentas INTEGER DEFAULT 0, efectivo REAL DEFAULT 0,
-      tarjeta REAL DEFAULT 0, otros REAL DEFAULT 0
+      tarjeta REAL DEFAULT 0, otros REAL DEFAULT 0,
+      gastos REAL DEFAULT 0, transferido REAL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS orders (
@@ -1080,6 +1082,9 @@ function createTables(db) {
   addColumnIfMissing(db, 'product_sizes', 'tn_last_synced',    'DATETIME DEFAULT NULL')
   addColumnIfMissing(db, 'product_sizes', 'stock_modified_at', 'DATETIME DEFAULT NULL')
   addColumnIfMissing(db, 'cashbox', 'shift',             "TEXT DEFAULT ''")
+  addColumnIfMissing(db, 'cashbox_history', 'cashboxId',   'INTEGER')
+  addColumnIfMissing(db, 'cashbox_history', 'gastos',      'REAL DEFAULT 0')
+  addColumnIfMissing(db, 'cashbox_history', 'transferido', 'REAL DEFAULT 0')
   addColumnIfMissing(db, 'sales',   'voucher_code',      "TEXT DEFAULT ''")
   addColumnIfMissing(db, 'sales',   'voucher_discount',  'REAL DEFAULT 0')
   addColumnIfMissing(db, 'sales',   'amount_received',   'REAL DEFAULT 0')

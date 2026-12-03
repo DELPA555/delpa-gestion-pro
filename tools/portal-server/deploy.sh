@@ -181,7 +181,7 @@ const limits = new Map()     // slug  -> { fails, lockedUntil }
 
 const app = express()
 app.disable('x-powered-by')
-app.use(express.json({ limit: '2mb' }))
+app.use(express.json({ limit: '6mb' }))  // 6mb: headroom para el PDF adjunto del cierre (base64) v3.3.8
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -551,8 +551,14 @@ app.post('/evento', secretAuth, async (req, res) => {
     if (!dest) return res.json({ ok: true, saved: true, skipped: true, error: 'sin destinatario de email' })
     const subject = '🧾 Cierre de caja — ' + nombre + (d.turno ? ' (' + d.turno + ')' : '')
     const { text, html } = cierreCajaEmailBody(nombre, d, mp)
-    const r = await resendSend(dest, subject, text, html)
-    if (r.ok) console.log('[evento] cierre_caja_email -> ' + dest + ' (resend id ' + (r.id || '?') + ')')
+    // Adjuntar el informe A4 en PDF si el cliente lo mandó en el payload (v3.3.8).
+    let attachments = null
+    if (typeof d.pdfBase64 === 'string' && d.pdfBase64.length > 100) {
+      const fname = 'Informe-Caja-' + String(d.fecha || new Date().toISOString()).slice(0, 10) + '.pdf'
+      attachments = [{ filename: fname, content: d.pdfBase64, type: 'application/pdf' }]
+    }
+    const r = await resendSend(dest, subject, text, html, attachments)
+    if (r.ok) console.log('[evento] cierre_caja_email -> ' + dest + ' (resend id ' + (r.id || '?') + (attachments ? ', +PDF' : '') + ')')
     else console.error('[evento] cierre_caja_email FALLO: ' + (r.error || 'desconocido'))
     return res.status(r.ok ? 200 : 502).json({ ...r, saved: true })
   }
@@ -624,7 +630,8 @@ app.post('/evento', secretAuth, async (req, res) => {
 
 // Envía un email por la API HTTP de Resend. Devuelve {ok, id?, status?, error?}.
 // html es opcional (v3.3.4): si viene, se manda como cuerpo HTML además del texto plano.
-async function resendSend(to, subject, text, html) {
+// attachments es opcional (v3.3.8): array de { filename, content (base64), type? } → adjuntos.
+async function resendSend(to, subject, text, html, attachments) {
   if (!RESEND_API_KEY) return { ok: false, error: 'RESEND_API_KEY no configurada' }
   const from = getS('smtp_from') || RESEND_FROM
   // alertEmail puede traer varios destinatarios separados por coma o punto y coma.
@@ -634,6 +641,11 @@ async function resendSend(to, subject, text, html) {
   try {
     const payload = { from, to: toArr, subject, text }
     if (html) payload.html = html
+    if (Array.isArray(attachments) && attachments.length) {
+      payload.attachments = attachments
+        .filter(a => a && a.filename && a.content)
+        .map(a => ({ filename: String(a.filename), content: String(a.content), type: a.type || 'application/pdf' }))
+    }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + RESEND_API_KEY, 'Content-Type': 'application/json' },
@@ -667,7 +679,9 @@ function cierreCajaEmailBody(nombre, d, mp) {
     'Fecha: ' + fecha + '\n' +
     'Turno: ' + turno + '\n' +
     'Cantidad de ventas: ' + (Number(d.cantidadVentas) || 0) + '\n' +
-    'Ventas totales: ' + money(d.totalVentas) + '\n\n' +
+    'Ventas totales: ' + money(d.totalVentas) + '\n' +
+    'Gastos en efectivo: ' + money(d.gastos) + '\n' +
+    'Ganancia neta: ' + money(d.gananciaNeta) + '\n\n' +
     'Medios de pago:\n' +
     '  Efectivo: ' + money(mp.efectivo) + '\n' +
     '  Tarjeta:  ' + money(mp.tarjeta) + '\n' +
@@ -676,7 +690,8 @@ function cierreCajaEmailBody(nombre, d, mp) {
     'Efectivo declarado: ' + money(d.efectivoDeclarado) + '\n' +
     'Efectivo neto: ' + money(d.efectivoNeto) + '\n' +
     'Efectivo esperado: ' + money(d.efectivoEsperado) + '\n' +
-    'Diferencia: ' + difTxt
+    'Diferencia: ' + difTxt + '\n' +
+    'Transferido a Caja Grande: ' + money(d.transferido)
   const row = function (l, v, bold, color) {
     return '<tr>' +
       '<td style="padding:9px 14px;border-bottom:1px solid #26262c;color:#9a9aa4;font-size:14px">' + l + '</td>' +
@@ -694,6 +709,8 @@ function cierreCajaEmailBody(nombre, d, mp) {
         '<table style="width:100%;border-collapse:collapse">' +
           row('Cantidad de ventas', String(Number(d.cantidadVentas) || 0)) +
           row('Ventas totales', money(d.totalVentas), true) +
+          row('Gastos en efectivo', money(d.gastos), false, '#ef4444') +
+          row('Ganancia neta', money(d.gananciaNeta), true, '#22c55e') +
           row('Efectivo', money(mp.efectivo)) +
           row('Tarjeta', money(mp.tarjeta)) +
           row('Otros medios', money(mp.otros)) +
@@ -702,6 +719,7 @@ function cierreCajaEmailBody(nombre, d, mp) {
           row('Efectivo neto', money(d.efectivoNeto)) +
           row('Efectivo esperado', money(d.efectivoEsperado)) +
           row('Diferencia', difTxt, true, difColor) +
+          row('Transferido a Caja Grande', money(d.transferido)) +
         '</table>' +
         '<div style="padding:14px 22px;color:#6a6a74;font-size:12px;border-top:1px solid #262629">Enviado automáticamente por DELPA Gestión PRO al cerrar la caja.</div>' +
       '</div>' +
