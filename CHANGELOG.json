@@ -1,4 +1,22 @@
 {
+  "v3.3.10": {
+    "fecha": "2026-12-03",
+    "titulo": "Foco automático, rubro y optimizaciones",
+    "mejoras": [
+      "Selección de rubro obligatoria antes de iniciar el tour: el sistema se personaliza desde el primer momento",
+      "Spinner de carga mejorado en las secciones secundarias",
+      "Índice SQLite agregado en compras para consultas más rápidas"
+    ],
+    "correcciones": [
+      "El buscador de productos vuelve a recibir el foco automáticamente al volver a la pantalla de Ventas desde otra sección"
+    ],
+    "novedades": [
+      "El buscador de productos ahora recibe el foco automáticamente al volver a la pantalla de Ventas desde otra sección",
+      "Selección de rubro obligatoria antes de iniciar el tour (el sistema se personaliza desde el primer momento)",
+      "Spinner de carga mejorado en secciones secundarias",
+      "Índice SQLite agregado en compras para queries más rápidas"
+    ]
+  },
   "v3.3.9": {
     "fecha": "2026-12-03",
     "titulo": "Avisos de Caja Grande por email",
