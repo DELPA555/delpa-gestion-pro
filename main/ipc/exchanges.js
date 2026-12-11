@@ -151,6 +151,9 @@ ipcMain.handle('exchanges:create', (_, data) => {
     if (syncItems.length) syncStockAfterSale(syncItems)
   } catch (e) { console.error('[Exchange] TN sync:', e.message) }
 
+  // Portal web (v3.3.12): el cambio mueve stock (devuelto sube, entregado baja) → refrescar portal.
+  try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+
   return { ok: true, id: newId, difference, returnedTotal, newTotal, surchargeRate, surchargeAmount, totalPaid }
 })
 
@@ -228,6 +231,9 @@ ipcMain.handle('returns:create', (_, data) => {
       .map(i => ({ productId: i.product_id, size: i.size }))
     if (syncItems.length) syncStockAfterSale(syncItems)
   } catch (e) { console.error('[Return] TN sync:', e.message) }
+
+  // Portal web (v3.3.12): la devolución devuelve mercadería al stock → refrescar portal.
+  try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
 
   return { ok: true, ...result }
 })

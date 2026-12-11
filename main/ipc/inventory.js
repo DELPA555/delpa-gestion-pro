@@ -271,6 +271,8 @@ ipcMain.handle('inventory:close', (_, { sessionId, applyAdjustments }) => {
   }
 
   db.prepare("UPDATE inventory_sessions SET status='closed', closed_at=CURRENT_TIMESTAMP WHERE id=?").run(sessionId)
+  // Portal web (v3.3.12): si se aplicaron ajustes, el stock cambió → refrescar portal.
+  if (applyAdjustments) { try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {} }
   return { ok: true }
 })
 
@@ -295,6 +297,8 @@ ipcMain.handle('inventory:manualAdjust', (_, { productId, sizes } = {}) => {
     }
     resetCtx(db)
   })()
+  // Portal web (v3.3.12): ajuste manual de stock → refrescar portal (debounce 30 s).
+  if (changed) { try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {} }
   return { ok: true, changed }
 })
 

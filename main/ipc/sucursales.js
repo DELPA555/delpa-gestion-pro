@@ -29,6 +29,10 @@ ipcMain.handle('sucursales:transfer', (_, { productId, productName, size, quanti
   db.prepare(
     'INSERT INTO stock_transfers (product_id, size, quantity, from_sucursal_id, to_sucursal_id, notes) VALUES (?,?,?,?,?,?)'
   ).run(productId || null, size, quantity, fromId, toId, notes || '')
+  // Portal web (v3.3.12): la transferencia entre sucursales queda registrada → refrescar portal.
+  // Nota: hoy este handler solo registra el movimiento en stock_transfers; no modifica
+  // product_sizes, así que el snapshot no cambiará hasta que la transferencia mueva stock real.
+  try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
   return true
 })
 

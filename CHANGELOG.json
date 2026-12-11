@@ -1,4 +1,18 @@
 {
+  "v3.3.12": {
+    "fecha": "2026-12-11",
+    "titulo": "El stock cambia y el portal lo refleja al instante",
+    "mejoras": [
+      "El portal se actualiza ante cualquier cambio de stock: edición de productos, devoluciones, cambios, ajustes de inventario e importación de pedidos de Tienda Nube"
+    ],
+    "correcciones": [
+      "El stock editado a mano en Productos ahora se refleja en el portal al instante"
+    ],
+    "novedades": [
+      "El stock editado a mano en Productos ahora se refleja en el portal al instante",
+      "El portal también se actualiza tras devoluciones, cambios, ajustes de inventario e importaciones de Tienda Nube"
+    ]
+  },
   "v3.3.11": {
     "fecha": "2026-12-11",
     "titulo": "Portal remoto siempre actualizado",

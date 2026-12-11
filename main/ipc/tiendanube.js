@@ -691,6 +691,9 @@ ipcMain.handle('tn:importOrder', async (_, tnOrderId) => {
     // Fire-and-forget TN stock sync for affected items (fuera de la transacción)
     if (result.stockSyncItems.length > 0) syncStockItems(result.stockSyncItems).catch(() => {})
 
+    // Portal web (v3.3.12): importar la orden de TN descontó stock local → refrescar portal.
+    if (result.stockSyncItems.length > 0) { try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {} }
+
     return {
       ok: true,
       orderId: result.orderId,
