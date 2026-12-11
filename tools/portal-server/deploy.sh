@@ -1064,6 +1064,7 @@ function PORTAL_HTML(slug, businessName, hasNet) {
       <button data-t="historia">Historia</button>
       <button data-t="cierres">Cierres</button>
     </div>
+    <div id="offlineBanner" style="margin:0 0 4px"></div>
     <div id="view"></div>
   </div>
 </div>
@@ -1080,6 +1081,21 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   function dLongY(f){var p=String(f).split('-');return (+p[2])+' de '+(MES[(+p[1])-1]||'')+'. '+p[0];}
   function setView(h){var v=document.getElementById('view');if(window.__silent){v.innerHTML=h;return;}v.style.animation='none';v.innerHTML=h;void v.offsetWidth;v.style.animation='fadein .16s ease';}
   function fmtDT(iso){var d=new Date(iso);if(isNaN(d.getTime()))return String(iso||'');function p(x){return(x<10?'0':'')+x}return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());}
+  // Banner de estado del stock: fecha/hora de la última actualización y, si el nodo lleva
+  // más de 8 min sin pingear (o no se pudo leer el estado), aviso de "sin conexión". Solo UI.
+  function renderBanner(st){
+    var el=document.getElementById('offlineBanner'); if(!el) return;
+    var up=st&&st.updatedAt;
+    var mins=up?Math.floor((Date.now()-new Date(up).getTime())/60000):null;
+    var offline=(mins==null)||(mins>8);
+    var when=up?fmtDT(up):'—';
+    var base='padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.35';
+    if(offline){
+      el.innerHTML='<div style="'+base+';background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);color:#fca5a5">⚠️ Sistema sin conexión: se muestra el último stock conocido.<br><span style="font-size:12px;opacity:.85">Última actualización: '+when+'</span></div>';
+    } else {
+      el.innerHTML='<div style="'+base+';background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.28);color:#86efac">🟢 Stock actualizado — última actualización: '+when+'</div>';
+    }
+  }
   // ── Charts ──
   var charts=[];
   function clearCharts(){ charts.forEach(function(c){try{c.destroy()}catch(e){}}); charts=[]; }
@@ -1126,6 +1142,7 @@ function PORTAL_HTML(slug, businessName, hasNet) {
   function updateAgo(){ var el=document.getElementById('refreshInfo'); if(!el)return; if(!lastData){el.textContent='—';return;} var s=Math.floor((Date.now()-lastData)/1000); el.textContent = s<2 ? 'Actualizado recién' : ('Actualizado hace '+(s<60 ? s+' seg' : Math.floor(s/60)+' min')); }
   function show(t,silent){ CUR=t; clearCharts(); window.__silent=!!silent; if(!silent) setView('<p class="mut">Cargando…</p>');
     var done=function(){ markRefresh(); };
+    api('/status').then(renderBanner).catch(function(){ renderBanner(null); }); // banner de estado (best-effort, toda pestaña)
     if(t==='hoy') Promise.all([api('/status'),api('/stock')]).then(function(a){renderHoy(a[0],a[1]);done()}).catch(fail);
     else if(t==='stock'){ renderStock(); done(); }
     else if(t==='red'){ renderRed(); done(); }
