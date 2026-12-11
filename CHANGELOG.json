@@ -1,4 +1,18 @@
 {
+  "v3.3.11": {
+    "fecha": "2026-12-11",
+    "titulo": "Portal remoto siempre actualizado",
+    "mejoras": [
+      "El portal se actualiza apenas cambia el stock, una venta o la caja"
+    ],
+    "correcciones": [
+      "El portal remoto ahora se actualiza solo con la caja y el stock actuales, sin depender de abrir la pantalla de Portal web"
+    ],
+    "novedades": [
+      "El portal remoto ahora se actualiza solo con la caja y el stock actuales, sin depender de abrir la pantalla de Portal web",
+      "El portal se actualiza apenas cambia el stock, una venta o la caja"
+    ]
+  },
   "v3.3.10": {
     "fecha": "2026-12-03",
     "titulo": "Foco automático, rubro y optimizaciones",

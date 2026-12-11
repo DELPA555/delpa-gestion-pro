@@ -251,6 +251,45 @@ function pingNow(db) {
   } catch (e) { try { console.error('[portal] pingNow:', e.message) } catch {}; return Promise.resolve({ ok: false, error: 'pingNow: ' + (e && e.message) }) }
 }
 
+// ── Sincronización del portal dirigida por eventos (v3.3.11) ──────────────────
+// Antes el portal solo se actualizaba por el intervalo de 5 min (que además estaba
+// roto) o al guardar el PIN. Ahora, además, cada cambio relevante (venta, stock, caja)
+// dispara un envío del snapshot completo (pingNow → pingCentralPortal con stock y caja).
+//   - schedulePortalSync: debounce de 30 s tras el ÚLTIMO cambio, y como máximo un envío
+//     por minuto (para no saturar en ráfagas de ventas/ingresos).
+//   - portalSyncNow: envío inmediato (apertura/cierre de caja), sin debounce.
+// Todo best-effort: si no hay portal configurado (sin PIN) no hace nada; nunca lanza.
+const PORTAL_SYNC_DEBOUNCE_MS = 30 * 1000
+const PORTAL_SYNC_MIN_INTERVAL_MS = 60 * 1000
+let _portalSyncTimer = null
+let _portalSyncLastSentAt = 0
+
+function schedulePortalSync(db) {
+  try {
+    if (!getSetting(db, 'portal_pin').trim()) return // sin portal → no hace nada
+    if (_portalSyncTimer) clearTimeout(_portalSyncTimer) // debounce: reinicia el contador
+    const sinceLast = Date.now() - _portalSyncLastSentAt
+    // Espera al menos el debounce; si el último envío fue hace < 1 min, espera hasta
+    // completar el minuto (tope de 1 envío por minuto).
+    const wait = Math.max(PORTAL_SYNC_DEBOUNCE_MS, PORTAL_SYNC_MIN_INTERVAL_MS - sinceLast)
+    _portalSyncTimer = setTimeout(() => {
+      _portalSyncTimer = null
+      _portalSyncLastSentAt = Date.now()
+      try { pingNow(db).catch(() => {}) } catch {}
+    }, wait)
+    if (_portalSyncTimer && _portalSyncTimer.unref) _portalSyncTimer.unref()
+  } catch {}
+}
+
+function portalSyncNow(db) {
+  try {
+    if (!getSetting(db, 'portal_pin').trim()) return // sin portal → no hace nada
+    if (_portalSyncTimer) { clearTimeout(_portalSyncTimer); _portalSyncTimer = null } // cancela debounce pendiente
+    _portalSyncLastSentAt = Date.now()
+    try { pingNow(db).catch(() => {}) } catch {}
+  } catch {}
+}
+
 // POST JSON autenticado al VPS.
 function postJson(pathUrl, body, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
@@ -340,4 +379,4 @@ function syncRedPrecios(db) {
   } catch (e) { return Promise.resolve({ ok: false, error: e.message }) }
 }
 
-module.exports = { pingCentralPortal, pingNow, pingForLicense, sendEvento, sendTestEmail, PING_SECRET, CENTRAL_BASE, syncRedStock, syncRedPrecios }
+module.exports = { pingCentralPortal, pingNow, pingForLicense, sendEvento, sendTestEmail, PING_SECRET, CENTRAL_BASE, syncRedStock, syncRedPrecios, schedulePortalSync, portalSyncNow }

@@ -168,6 +168,8 @@ ipcMain.handle('cashbox:open', (_, { openingCash, notes, shift, cambioInicial })
   const shiftInfo = shiftVal ? ` (turno: ${shiftVal})` : ''
   db.prepare(`INSERT INTO audit_log (action,module,entity_id,description) VALUES ('OPEN','cashbox',?,?)`).run(id, `Caja abierta con $${openingCash || 0}${shiftInfo}`)
   try { require('./techLogs').logTech('info', 'caja', `Apertura de caja #${id}${shiftInfo} — fondo $${openingCash || 0}`) } catch {}
+  // Portal web (v3.3.11): abrir caja cambia el estado → refrescar el portal YA (sin debounce).
+  try { require('../lib/centralPortalPing').portalSyncNow(db) } catch {}
   return id
 })
 
@@ -303,6 +305,9 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
       alertEmail,
     })
   } catch (e) { try { require('./techLogs').logTech('error', 'email', 'Fallo envío email de cierre de caja: ' + e.message, e.stack) } catch {} }
+
+  // Portal web (v3.3.11): el cierre cambia caja/stock → refrescar el portal YA (sin debounce).
+  try { require('../lib/centralPortalPing').portalSyncNow(db) } catch {}
 
   return { expectedCash: expected, difference: diff, transfer }
 })

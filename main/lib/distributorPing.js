@@ -130,13 +130,23 @@ function pingDistributor() {
     req.end()
 
     // Ping al servidor central del Portal web (solo si hay PIN de portal configurado).
+    // El resultado ya no se descarta en silencio: si no sale OK, queda un aviso corto en
+    // techLogs (warn). Igual nunca rompe ni muestra nada al usuario (fire-and-forget).
     try {
       require('./centralPortalPing').pingCentralPortal(db, {
-        hwid, businessName, cuit, networkCode, branchName,
+        hwid: hardwareId, businessName, cuit, networkCode, branchName,
         version: pkg.version || '1.0.0',
         stockSnapshot: buildStockSnapshot(db),
+      }).then((r) => {
+        if (r && !r.ok && !r.skipped) {
+          try { require('../ipc/techLogs').logTech('warn', 'portal', 'Ping al portal sin éxito: ' + String(r.error || 'desconocido').slice(0, 120)) } catch {}
+        }
+      }).catch((e) => {
+        try { require('../ipc/techLogs').logTech('warn', 'portal', 'Ping al portal falló: ' + String((e && e.message) || e).slice(0, 120)) } catch {}
       })
-    } catch {}
+    } catch (e) {
+      try { require('../ipc/techLogs').logTech('warn', 'portal', 'No se pudo iniciar el ping al portal: ' + String((e && e.message) || e).slice(0, 120)) } catch {}
+    }
     // Sync del stock de red al VPS (si hay código de red) — reemplaza al Apps Script.
     try { require('./centralPortalPing').syncRedStock(db) } catch {}
   } catch {}
