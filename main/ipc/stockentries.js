@@ -210,6 +210,7 @@ ipcMain.handle('stockentry:create', (_, data) => {
 
   // Portal web (v3.3.11): el ingreso cambia el stock → refrescar el portal (debounce 30 s).
   try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
 
   return { ok: true, id: entryId }
 })

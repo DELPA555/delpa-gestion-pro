@@ -46,6 +46,7 @@ const CHANNELS = [
   'email:sendReport', 'email:test', 'email:testCentral', 'email:sendSaleInvoice', 'email:sendStockReport',
   'settings:get', 'settings:set', 'settings:getAll',
   'googledrive:auth', 'googledrive:backup', 'googledrive:status', 'googledrive:disconnect', 'googledrive:clearTokens',
+  'drivestock:exportNow', 'drivestock:info', 'drivestock:share', 'drivestock:unshare',
   'afip:generarCAE', 'afip:consultarUltimoComprobante', 'afip:status', 'afip:testConexion',
   'afip:certStatus', 'afip:generateCSR', 'afip:loadCert',
   'inventory:start', 'inventory:getCurrent', 'inventory:scan', 'inventory:increment',

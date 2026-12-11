@@ -130,6 +130,132 @@ function getSyncAge(lastSync) {
 
 // ── Backup cifrado ─────────────────────────────────────────────────────────────
 
+// Stock en Google Drive (v3.4.0): exporta el stock a una carpeta DELPA-Stock y permite
+// compartirla en modo solo lectura. Usa la misma sesión de Google del backup.
+function DriveStockSection() {
+  const [info, setInfo] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [enabled, setEnabled] = useState(false)
+  const [includeCosts, setIncludeCosts] = useState(false)
+  const [shareMode, setShareMode] = useState('anyone')
+  const [emails, setEmails] = useState('')
+
+  const load = async () => {
+    try {
+      const i = await api.drivestock.info()
+      setInfo(i); setEnabled(!!i.enabled); setIncludeCosts(!!i.includeCosts)
+    } catch {}
+  }
+  useEffect(() => { load() }, [])
+
+  const toggleEnabled = async () => { const v = !enabled; setEnabled(v); await api.settings.set('drive_stock_export_enabled', v ? '1' : '0').catch(() => {}); load() }
+  const toggleCosts = async () => { const v = !includeCosts; setIncludeCosts(v); await api.settings.set('drive_stock_include_costs', v ? '1' : '0').catch(() => {}); load() }
+
+  const exportNow = async () => {
+    setBusy(true)
+    try {
+      const r = await api.drivestock.exportNow()
+      if (r && r.ok) toast.success('Stock exportado a Google Drive')
+      else if (r && r.reason === 'not_connected') toast.error('Conectá Google Drive primero (arriba)')
+      else toast.error('No se pudo exportar: ' + ((r && (r.error || r.reason)) || 'error'))
+    } catch { toast.error('No se pudo exportar') }
+    setBusy(false); load()
+  }
+  const doShare = async () => {
+    setBusy(true)
+    try {
+      const payload = shareMode === 'anyone'
+        ? { mode: 'anyone' }
+        : { mode: 'users', emails: emails.split(/[,;\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 5) }
+      const r = await api.drivestock.share(payload)
+      if (r && r.ok) toast.success('Carpeta compartida (solo lectura)')
+      else if (r && r.reason === 'not_connected') toast.error('Conectá Google Drive primero')
+      else if (r && r.reason === 'no_emails') toast.error('Ingresá al menos un email')
+      else toast.error('No se pudo compartir: ' + ((r && (r.error || r.reason)) || ''))
+    } catch { toast.error('No se pudo compartir') }
+    setBusy(false); load()
+  }
+  const doUnshare = async () => { setBusy(true); try { const r = await api.drivestock.unshare(); if (r && r.ok) toast.success('Se dejó de compartir') } catch {} setBusy(false); load() }
+  const copyLink = () => { if (info && info.link) navigator.clipboard.writeText(info.link).then(() => toast.success('Link copiado'), () => {}) }
+
+  const connected = !!(info && info.connected)
+  return (
+    <div className="border-t border-border pt-6">
+      <h3 className="text-sm font-medium text-white mb-1 flex items-center gap-2">
+        <Boxes size={15} className={enabled ? 'text-accent' : 'text-zinc-500'} />
+        Stock en Drive
+      </h3>
+      <p className="text-xs text-zinc-500 mb-3">Exporta el stock a una carpeta <code className="bg-black/30 px-1 rounded">DELPA-Stock</code> (separada del backup): un <b>Stock-ACTUAL.xlsx</b> siempre al día y una copia diaria. Se actualiza al cerrar caja y tras cambios de stock.</p>
+
+      {!connected && (
+        <div className="mb-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400">
+          Google Drive no está conectado. La exportación de stock queda inactiva hasta que conectes tu cuenta arriba.
+        </div>
+      )}
+
+      {/* Activar */}
+      <label className="flex items-center justify-between py-2 cursor-pointer">
+        <span className="text-sm text-zinc-300">Exportar stock a Drive automáticamente</span>
+        <button type="button" onClick={toggleEnabled} className={cn('relative w-10 h-6 rounded-full transition-colors', enabled ? 'bg-accent' : 'bg-zinc-700')}>
+          <span className={cn('absolute top-1 w-4 h-4 rounded-full bg-white transition-all', enabled ? 'left-5' : 'left-1')} />
+        </button>
+      </label>
+
+      {/* Incluir costos */}
+      <label className="flex items-center justify-between py-2 cursor-pointer">
+        <span className="text-sm text-zinc-300">Incluir costo y precio mayorista</span>
+        <button type="button" onClick={toggleCosts} className={cn('relative w-10 h-6 rounded-full transition-colors', includeCosts ? 'bg-accent' : 'bg-zinc-700')}>
+          <span className={cn('absolute top-1 w-4 h-4 rounded-full bg-white transition-all', includeCosts ? 'left-5' : 'left-1')} />
+        </button>
+      </label>
+      {includeCosts && (
+        <p className="text-xs text-amber-400/90 mb-2">⚠️ El archivo incluirá el <b>costo</b> y el <b>precio mayorista</b>. Quien tenga acceso a la carpeta los verá.</p>
+      )}
+
+      <div className="flex items-center gap-2 mt-2">
+        <button onClick={exportNow} disabled={busy || !connected} className="btn-primary no-drag flex items-center gap-2 px-4 py-2 rounded-lg text-sm disabled:opacity-50">
+          <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> Exportar ahora
+        </button>
+        <span className="text-xs text-zinc-600 ml-auto">
+          {info && info.lastExport ? `Última exportación: ${new Date(info.lastExport).toLocaleString('es-AR')}` : 'Sin exportaciones aún'}
+        </span>
+      </div>
+
+      {/* Compartir */}
+      <div className="mt-5 border-t border-border/60 pt-4">
+        <h4 className="text-xs font-medium text-zinc-300 mb-2">Compartir carpeta (solo lectura)</h4>
+        {info && info.shared ? (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <Globe size={13} className="text-accent" />
+              {info.mode === 'anyone' ? 'Cualquiera con el link puede ver' : `Compartido con: ${(info.emails || []).join(', ')}`}
+            </div>
+            {info.link && (
+              <div className="flex items-center gap-2">
+                <input readOnly value={info.link} className="flex-1 bg-black/30 border border-border rounded-lg px-2 py-1.5 text-xs text-zinc-400" />
+                <button onClick={copyLink} className="no-drag flex items-center gap-1 px-2 py-1.5 text-xs border border-border rounded-lg text-zinc-300 hover:text-white"><Copy size={12} /> Copiar link</button>
+              </div>
+            )}
+            <button onClick={doUnshare} disabled={busy} className="no-drag flex items-center gap-1 px-3 py-1.5 text-xs border border-border rounded-lg text-zinc-500 hover:text-red-400 hover:border-red-500/30 disabled:opacity-50"><Unlink size={12} /> Dejar de compartir</button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex gap-2 text-xs">
+              <button onClick={() => setShareMode('anyone')} className={cn('px-3 py-1.5 rounded-lg border', shareMode === 'anyone' ? 'border-accent text-accent' : 'border-border text-zinc-400')}>Cualquiera con el link</button>
+              <button onClick={() => setShareMode('users')} className={cn('px-3 py-1.5 rounded-lg border', shareMode === 'users' ? 'border-accent text-accent' : 'border-border text-zinc-400')}>Emails específicos</button>
+            </div>
+            {shareMode === 'users' && (
+              <input value={emails} onChange={e => setEmails(e.target.value)} placeholder="Hasta 5 emails separados por coma" className="w-full bg-black/30 border border-border rounded-lg px-2 py-1.5 text-xs text-zinc-300" />
+            )}
+            <p className="text-xs text-amber-400/90">Quien tenga el link verá el stock. Se comparte <b>solo lectura</b>, nunca con permiso de edición.</p>
+            <button onClick={doShare} disabled={busy || !connected} className="btn-primary no-drag flex items-center gap-2 px-4 py-2 rounded-lg text-sm disabled:opacity-50"><Globe size={13} /> Compartir</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function BackupSection() {
   const [password,   setPassword]   = useState('')
   const [restorePwd, setRestorePwd] = useState('')
@@ -2171,6 +2297,9 @@ img{width:280px;height:280px;display:block;margin:0 auto 10px;object-fit:contain
               </div>
             )}
           </div>
+
+          {/* ── Stock en Drive (v3.4.0) ── */}
+          <DriveStockSection />
 
           {/* ── Backup cifrado ── */}
           <BackupSection />

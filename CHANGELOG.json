@@ -1,4 +1,20 @@
 {
+  "v3.4.0": {
+    "fecha": "2026-12-11",
+    "titulo": "Tu stock en Google Drive, listo para compartir",
+    "mejoras": [
+      "Exportación del stock a Google Drive en una carpeta DELPA-Stock (separada del backup): un Stock-ACTUAL.xlsx siempre al día y una copia diaria, con historial de 30 días",
+      "La carpeta se puede compartir en modo solo lectura: cualquiera con el link o emails específicos (hasta 5), nunca con permiso de edición",
+      "El archivo se actualiza al cerrar caja y tras cambios de stock (ventas, ingresos, egresos, edición); también se puede forzar con 'Exportar ahora'",
+      "Opción para incluir costo y precio mayorista (apagada por defecto, con aviso en pantalla)"
+    ],
+    "correcciones": [],
+    "novedades": [
+      "Ahora podés tener tu stock en una planilla de Google Drive y compartirla con quien quieras, solo para ver",
+      "Se actualiza sola al cerrar la caja y cuando cambia el stock",
+      "Vos elegís si incluir o no los costos"
+    ]
+  },
   "v3.3.13": {
     "fecha": "2026-12-11",
     "titulo": "Los avisos llegan a todos los emails configurados",

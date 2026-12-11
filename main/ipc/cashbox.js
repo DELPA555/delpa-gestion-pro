@@ -314,6 +314,8 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
 
   // Portal web (v3.3.11): el cierre cambia caja/stock → refrescar el portal YA (sin debounce).
   try { require('../lib/centralPortalPing').portalSyncNow(db) } catch {}
+  // Stock en Drive (v3.4.0): el cierre dispara la exportación (best-effort, con debounce).
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
 
   // Informe de stock por email al cerrar la caja (v3.3.12), OPCIONAL: se activa con el
   // interruptor "Enviar stock por email al cerrar caja" (setting stock_report_on_close,

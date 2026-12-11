@@ -423,6 +423,7 @@ ipcMain.handle('products:update', (_, { id, ...data }) => {
   // Portal web (v3.3.12): editar el producto puede cambiar el stock de sus talles
   // (ajuste manual) → refrescar el portal (debounce 30 s). Best-effort tras el commit.
   try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
   return result
 })
 

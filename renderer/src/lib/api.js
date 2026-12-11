@@ -224,6 +224,12 @@ export const api = {
     disconnect:  () => inv('googledrive:disconnect'),
     clearTokens: () => inv('googledrive:clearTokens'),
   },
+  drivestock: {
+    exportNow: () => inv('drivestock:exportNow'),
+    info:      () => inv('drivestock:info'),
+    share:     (p) => inv('drivestock:share', p),
+    unshare:   () => inv('drivestock:unshare'),
+  },
   waitlist: {
     list:     (p) => inv('waitlist:list', p),
     pending:  ()  => inv('waitlist:pending'),

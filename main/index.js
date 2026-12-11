@@ -146,6 +146,7 @@ function bootServerOrStandalone(mc, mode) {
   require('./ipc/tiendanube')
   require('./ipc/auth')
   require('./ipc/license')
+  require('./ipc/driveStock')
   require('./ipc/exchanges')
   require('./ipc/senas')
   require('./ipc/credits')

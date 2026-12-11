@@ -135,6 +135,7 @@ ipcMain.handle('egreso:create', (_, data) => {
 
   // Portal web (v3.3.11): el egreso cambia el stock → refrescar el portal (debounce 30 s).
   try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
 
   return { ok: true, id, number, warnings }
 })

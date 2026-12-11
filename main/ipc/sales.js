@@ -226,6 +226,7 @@ ipcMain.handle('sales:create', (_, {
   // Portal web (v3.3.11): actualizar caja/stock del portal apenas se confirma la venta
   // (debounce 30 s, máx 1/min). Best-effort: no demora ni rompe la venta.
   try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
   return { saleId: result.saleId, saleNumber: result.saleNumber }
 })
 
@@ -297,5 +298,6 @@ ipcMain.handle('sales:void', (_, payload) => {
   try { require('../lib/centralPortalPing').sendEvento(db, 'anulacion', { numero: sale.sale_number, total: sale.total, motivo: reason }) } catch {}
   // Portal web (v3.3.11): la anulación cambia caja/stock → refrescar el portal (debounce).
   try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  try { require('./driveStock').scheduleDriveStockExport(db) } catch {}
   return ok
 })

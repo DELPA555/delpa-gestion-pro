@@ -281,4 +281,18 @@ ipcMain.handle('googledrive:backup', async () => {
   }
 })
 
-module.exports = { performBackup }
+// Devuelve un cliente Drive v3 autenticado reutilizando los tokens guardados, o null si no
+// hay sesión. Refresca el access_token y persiste el nuevo. Lo usa driveStock.js (v3.4.0).
+function getDriveClient() {
+  const tokens = store.get('tokens')
+  if (!tokens) return null
+  const oauth2Client = getOAuth2Client()
+  oauth2Client.setCredentials(tokens)
+  oauth2Client.on('tokens', (newTokens) => {
+    const current = store.get('tokens', {})
+    store.set('tokens', { ...current, ...newTokens })
+  })
+  return google.drive({ version: 'v3', auth: oauth2Client })
+}
+
+module.exports = { performBackup, getDriveClient, isAuthError, handleAuthError }
