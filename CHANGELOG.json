@@ -1,4 +1,20 @@
 {
+  "v3.4.1": {
+    "fecha": "2026-12-11",
+    "titulo": "El medio de pago se elige en cada venta",
+    "mejoras": [
+      "En Ventas, el medio de pago ya no viene preseleccionado: la vendedora lo elige en cada venta (al abrir una nueva y después de cerrar una)",
+      "No se puede confirmar una venta sin elegir el medio de pago; en pagos divididos, la suma debe cubrir el total",
+      "Nuevo ajuste en Configuración → Pagos & Drive: 'Medio de pago por defecto' (Ninguno o Efectivo; por defecto Ninguno)"
+    ],
+    "correcciones": [
+      "Se evita registrar ventas con 'Efectivo' por descuido cuando en realidad se cobró por otro medio"
+    ],
+    "novedades": [
+      "Ahora el medio de pago arranca sin elegir, para que no quede 'Efectivo' por error",
+      "Si preferís el comportamiento anterior, podés dejar Efectivo por defecto en Configuración → Pagos & Drive"
+    ]
+  },
   "v3.4.0": {
     "fecha": "2026-12-11",
     "titulo": "Tu stock en Google Drive, listo para compartir",

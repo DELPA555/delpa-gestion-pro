@@ -366,7 +366,8 @@ export default function Sales() {
   const [amountReceived, setAmountReceived] = useState('')   // efectivo: monto recibido
   const [transferReceived, setTransferReceived] = useState('') // transferencia (modo simple): monto recibido
   const receivedRef = useRef(null)
-  const [paymentMethod, setPay] = useState('Efectivo')
+  const [paymentMethod, setPay] = useState('')          // v3.4.1: sin preselección (la vendedora elige)
+  const [defaultPayMethod, setDefaultPayMethod] = useState('')  // '' = Ninguno · 'Efectivo' = preseleccionar
   const [installments, setInstallments] = useState(1)
   const [voucherType, setVoucherType] = useState('ticket')
   const [seller, setSeller] = useState('')
@@ -560,6 +561,11 @@ export default function Sales() {
           : BASE_PAYMENT_METHODS)
       } catch {}
       if (all.current_sucursal_id) setSucursalId(Number(all.current_sucursal_id) || null)
+      // v3.4.1: medio de pago por defecto. 'Efectivo' preselecciona; cualquier otro valor
+      // (incl. ausente) = "Ninguno": arranca sin selección. No pisa una elección ya hecha.
+      const def = all.payment_method_default === 'Efectivo' ? 'Efectivo' : ''
+      setDefaultPayMethod(def)
+      setPay(prev => prev || def)
     }).catch(() => {})
   }, [user])
 
@@ -970,6 +976,10 @@ export default function Sales() {
 
   const total = splitPayment ? splitFinalTotal : singleTotal
 
+  // v3.4.1: no se puede confirmar sin medio de pago. En pago único: debe haber uno elegido.
+  // En pago dividido: la suma asignada debe cubrir el total.
+  const payReady = splitPayment ? (net <= 0 || splitRemaining <= 0.01) : !!paymentMethod
+
   // Vuelto en efectivo (solo medio único = Efectivo)
   const isCash = !splitPayment && paymentMethod === 'Efectivo'
   const receivedAmt = Number(amountReceived) || 0
@@ -1003,6 +1013,7 @@ export default function Sales() {
     setCart([]); setDiscount(0); setDiscountType('amount'); setAmountReceived(''); setTransferReceived(''); setSelectedProduct(null); setSelectedSize(null); setQty(1)
     setSelectedClient(null); setClientSearch(''); setQuery('')
     setSplitPayment(false); setPaymentRows([{ method: 'Efectivo', baseAmount: '', installments: 1 }])
+    setPay(defaultPayMethod) // v3.4.1: nueva venta sin preselección (o el default configurado)
     setRedeemPoints(false)
     setValeCode(''); setValeInput(''); setValeDiscount(0); setValeKind(null); setValeInfo(null); setValeError('')
     focusSearch()
@@ -1107,7 +1118,7 @@ export default function Sales() {
     setSelectedClient(client || (p.client_id ? { id: p.client_id, name: p.client_name } : null))
     setDiscount(p.discount || 0)
     setDiscountType(p.discount_type || 'amount')
-    setPay(p.payment_method || 'Efectivo')
+    setPay(p.payment_method || defaultPayMethod)
     setRestoreBanner(null)
     for (const r of removed)
       toast.warning(`⚠️ Se quitó ${r.editedName || r.productName} T.${r.size} porque ya no tiene stock disponible`, { duration: 4000 })
@@ -1147,13 +1158,14 @@ export default function Sales() {
     }
     try { await api.training.sale({ items, client_name: saleData.client_name, seller_name: seller, total, payment_method: saleData.payment_method }) } catch {}
     setLastSale(saleData); setLastSalePoints(null)
-    clearCart(); setPay('Efectivo'); setInstallments(1)
+    clearCart(); setPay(defaultPayMethod); setInstallments(1)
     toast.success('Venta de PRÁCTICA registrada (no afecta datos reales)', { duration: 2500 })
     return saleData
   }
 
   const completeSale = async (afipData = null, { mpPaymentId = '' } = {}) => {
     if (cart.length === 0) return toast.error('El carrito está vacío')
+    if (!splitPayment && !paymentMethod) return toast.error('Elegí un medio de pago') // v3.4.1
     if (splitPayment && Math.abs(splitRemaining) > 0.01)
       return toast.error(`Falta asignar ${formatCurrency(Math.abs(splitRemaining))} en medios de pago`)
     // En modo entrenamiento la venta es de práctica: nunca toca datos reales.
@@ -1241,7 +1253,7 @@ export default function Sales() {
         setLastSalePoints(null)
       }
       clearCart() // also resets splitPayment state
-      setPay('Efectivo')
+      setPay(defaultPayMethod)
       setInstallments(1)
       const num = saleData?.sale_number || `#${saleId}`
       const caeInfo = afipData?.cae ? ` · CAE: ${afipData.cae.substring(0,8)}...` : ''
@@ -2541,10 +2553,17 @@ export default function Sales() {
             </div>
 
             <div className="space-y-2" data-tour="ventas-ingresar">
+              {cart.length > 0 && !payReady && (
+                <p className="text-xs text-amber-400 text-center">
+                  {splitPayment
+                    ? `Falta asignar ${formatCurrency(Math.max(0, splitRemaining))} en los medios de pago`
+                    : 'Elegí un medio de pago para continuar'}
+                </p>
+              )}
               <HelpTip text={TOOLTIPS.ingresar} side="top">
               <button
                 onClick={handleIngresar}
-                disabled={cart.length === 0 || completing || facturando}
+                disabled={cart.length === 0 || completing || facturando || !payReady}
                 className="no-drag w-full disabled:opacity-40 disabled:cursor-not-allowed font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 text-base bg-green-600 hover:bg-green-500 text-white shadow-lg shadow-green-900/30 transition-all"
               >
                 <CheckCircle size={18} />
@@ -2555,7 +2574,7 @@ export default function Sales() {
                 <HelpTip text={trainingMode ? 'Deshabilitado en modo entrenamiento' : TOOLTIPS.facturar} side="top">
                 <button
                   onClick={handleFacturar}
-                  disabled={cart.length === 0 || completing || facturando || trainingMode}
+                  disabled={cart.length === 0 || completing || facturando || trainingMode || !payReady}
                   className="no-drag flex-1 disabled:opacity-40 disabled:cursor-not-allowed font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-base bg-accent hover:bg-accent-hover text-white shadow-lg shadow-accent/20 transition-all"
                 >
                   <ShieldCheck size={18} />

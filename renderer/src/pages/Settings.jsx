@@ -130,6 +130,23 @@ function getSyncAge(lastSync) {
 
 // ── Backup cifrado ─────────────────────────────────────────────────────────────
 
+// Medio de pago por defecto en Ventas (v3.4.1). "Ninguno" = la vendedora elige en cada venta.
+function PaymentDefaultSetting() {
+  const [val, setVal] = useState('')
+  useEffect(() => { api.settings.get('payment_method_default').then(v => setVal(v === 'Efectivo' ? 'Efectivo' : '')).catch(() => {}) }, [])
+  const change = async (v) => { setVal(v); try { await api.settings.set('payment_method_default', v); toast.success('Guardado') } catch {} }
+  return (
+    <div className="border-t border-border pt-6">
+      <h3 className="text-sm font-medium text-white mb-1">Medio de pago por defecto</h3>
+      <p className="text-xs text-zinc-500 mb-3">Cómo arranca el medio de pago al abrir una venta nueva. Con "Ninguno", la vendedora debe elegirlo en cada venta.</p>
+      <select value={val} onChange={e => change(e.target.value)} className="w-full max-w-xs bg-black/30 border border-border rounded-lg px-3 py-2 text-sm text-zinc-200">
+        <option value="">Ninguno (elegir siempre)</option>
+        <option value="Efectivo">Efectivo</option>
+      </select>
+    </div>
+  )
+}
+
 // Stock en Google Drive (v3.4.0): exporta el stock a una carpeta DELPA-Stock y permite
 // compartirla en modo solo lectura. Usa la misma sesión de Google del backup.
 function DriveStockSection() {
@@ -2221,6 +2238,9 @@ img{width:280px;height:280px;display:block;margin:0 auto 10px;object-fit:contain
               onRemove={v => { const next = paymentMethods.filter(p => p !== v); setPaymentMethods(next); saveArray('custom_payment_methods', next) }}
             />
           </div>
+
+          {/* Medio de pago por defecto (v3.4.1) */}
+          <PaymentDefaultSetting />
 
           {/* Google Drive */}
           <div className="border-t border-border pt-6">
