@@ -131,6 +131,17 @@ db.exec(`
     active INTEGER DEFAULT 0,
     updatedAt TEXT
   );
+  CREATE TABLE IF NOT EXISTS license_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hwid TEXT,
+    negocio TEXT,
+    accion TEXT,
+    dias INTEGER,
+    vencAnterior TEXT,
+    vencNuevo TEXT,
+    motivo TEXT,
+    fecha TEXT
+  );
   CREATE TABLE IF NOT EXISTS cashbox_closes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     slug TEXT, hwid TEXT, nodeName TEXT, fechaCierre TEXT, turno TEXT,
@@ -854,6 +865,43 @@ app.post('/license/deactivate', adminAuth, (req, res) => {
   if (!hwid) return res.status(400).json({ error: 'hwid requerido' })
   db.prepare('UPDATE licenses SET active=0, updatedAt=? WHERE hwid=?').run(new Date().toISOString(), hwid)
   res.json({ ok: true })
+})
+
+// Admin: regalar días (7 o 14). Si la licencia está vigente, suma al vencimiento actual; si
+// venció (o aún no existe), cuenta desde hoy. NO cambia el plan. El motivo es obligatorio y
+// queda registrado en license_log. A un cliente en prueba (sin fila en licenses) le crea una
+// licencia CORTA (solo esos días, sin plan): no una licencia permanente ni un plan pago.
+app.post('/license/gift', adminAuth, (req, res) => {
+  const b = req.body || {}
+  const hwid = String(b.hwid || '').trim()
+  const dias = Number(b.dias)
+  const motivo = String(b.motivo || '').trim()
+  if (!hwid) return res.status(400).json({ error: 'hwid requerido' })
+  if (dias !== 7 && dias !== 14) return res.status(400).json({ error: 'días inválidos (7 o 14)' })
+  if (!motivo) return res.status(400).json({ error: 'el motivo es obligatorio' })
+  const existing = db.prepare('SELECT businessName,plan,activatedAt,expiresAt,active FROM licenses WHERE hwid=?').get(hwid)
+  const now = Date.now()
+  const vigente = !!(existing && existing.active && existing.expiresAt && new Date(existing.expiresAt).getTime() > now)
+  const base = vigente ? new Date(existing.expiresAt).getTime() : now
+  const vencNuevo = new Date(base + dias * 86400000).toISOString()
+  const vencAnterior = (existing && existing.expiresAt) || null
+  let negocio = (existing && existing.businessName) || ''
+  if (!negocio) { const n = db.prepare('SELECT businessName FROM nodes WHERE hwid=?').get(hwid); negocio = (n && n.businessName) || '' }
+  const planPrev = (existing && existing.plan) || '' // el regalo NO cambia el plan
+  // INSERT (cliente nuevo/en prueba) → plan=''; UPDATE (ya existe) → NO toca el plan (lo conserva).
+  db.prepare(`INSERT INTO licenses (hwid,businessName,plan,activatedAt,expiresAt,active,updatedAt)
+    VALUES (?,?,?,?,?,1,?)
+    ON CONFLICT(hwid) DO UPDATE SET businessName=excluded.businessName, expiresAt=excluded.expiresAt, active=1, updatedAt=excluded.updatedAt`)
+    .run(hwid, negocio, planPrev, (existing && existing.activatedAt) || new Date().toISOString(), vencNuevo, new Date().toISOString())
+  db.prepare(`INSERT INTO license_log (hwid,negocio,accion,dias,vencAnterior,vencNuevo,motivo,fecha)
+    VALUES (?,?,?,?,?,?,?,?)`).run(hwid, negocio, 'regalo', dias, vencAnterior, vencNuevo, motivo, new Date().toISOString())
+  res.json({ ok: true, expiresAt: vencNuevo, dias, vigente, businessName: negocio })
+})
+
+// Admin: historial de regalos de un cliente (va ANTES de /license/:hwid para no chocar la ruta).
+app.get('/license/log/:hwid', adminAuth, (req, res) => {
+  const rows = db.prepare('SELECT accion,dias,vencAnterior,vencNuevo,motivo,fecha FROM license_log WHERE hwid=? ORDER BY id DESC').all(String(req.params.hwid))
+  res.json({ ok: true, log: rows })
 })
 
 // CORS para el panel admin (GitHub Pages) sobre /admin/*. Auth por header (no cookies).

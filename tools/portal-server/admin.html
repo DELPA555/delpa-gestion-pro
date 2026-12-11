@@ -60,10 +60,12 @@
         <div><label>Cliente</label>
           <select id="selClient"><option value="">— elegir de la lista —</option></select></div>
         <div><label>…o HWID manual</label><input id="hwManual" placeholder="HWID"></div>
-        <div style="max-width:160px"><label>Duración</label>
-          <select id="plan"><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1y">12 meses</option></select></div>
-        <div style="max-width:160px"><button id="btnActivate" style="width:100%">Activar</button></div>
+        <div style="max-width:210px"><label>Duración</label>
+          <select id="plan"><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1y">12 meses</option><option value="gift7">🎁 +7 días (regalo)</option><option value="gift14">🎁 +14 días (regalo)</option></select></div>
+        <div id="motivoWrap" class="hide"><label>Motivo del regalo *</label><input id="motivo" placeholder="Ej: demora en la activación"></div>
+        <div style="max-width:160px"><button id="btnActivate" style="width:100%">Aplicar</button></div>
       </div>
+      <p class="mut" id="giftHint" style="font-size:12px;margin:8px 0 0">Los regalos suman días sin cambiar el plan. Si la licencia está vigente, se suman al vencimiento; si venció, cuentan desde hoy.</p>
       <div class="err" id="actMsg"></div>
     </div>
 
@@ -91,6 +93,11 @@
       <tbody id="rows"></tbody></table>
       </div>
       <p class="mut" id="empty" style="margin-top:10px"></p>
+    </div>
+
+    <div class="card hide" id="logCard">
+      <h2>Historial de regalos</h2>
+      <div id="logBody"></div>
     </div>
   </div>
 </div>
@@ -147,7 +154,7 @@
         '<td>'+(c.daysLeft!=null?c.daysLeft:'—')+'</td>'+
         '<td><span class="pill '+(c.active?'ok':'off')+'">'+(c.active?'Activa':'Vencida')+'</span></td>'+
         '<td class="mut">'+ago(c.lastPing)+'</td>'+
-        '<td>'+(c.active?'<button class="danger" data-hw="'+esc(c.hwid)+'">Desactivar</button>':'')+'</td>'+
+        '<td><button class="copy" data-logh="'+esc(c.hwid)+'" data-logn="'+esc(c.businessName||'')+'">Regalos</button>'+(c.active?' <button class="danger" data-hw="'+esc(c.hwid)+'">Desactivar</button>':'')+'</td>'+
         '</tr>';
     }).join('');
     document.getElementById('rows').innerHTML = rows;
@@ -156,7 +163,21 @@
       b.onclick=function(){ if(!confirm('¿Desactivar la licencia de este cliente?')) return;
         call('/license/deactivate','POST',{hwid:b.getAttribute('data-hw')}).then(function(x){ if(x.ok) reload(); else alert(x.j.error||'Error'); }); };
     });
-    Array.prototype.forEach.call(document.querySelectorAll('button.copy'), function(b){ b.onclick=function(){ copyHwid(b); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('button.copy[data-hw]'), function(b){ b.onclick=function(){ copyHwid(b); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('button[data-logh]'), function(b){ b.onclick=function(){ showLog(b.getAttribute('data-logh'), b.getAttribute('data-logn')); }; });
+  }
+  function showLog(hwid, negocio){
+    call('/license/log/'+encodeURIComponent(hwid)).then(function(x){
+      if(!x.ok) return;
+      var card=document.getElementById('logCard'), body=document.getElementById('logBody');
+      card.classList.remove('hide');
+      var log=(x.j&&x.j.log)||[];
+      var title='<p class="mut" style="margin:0 0 8px">'+esc(negocio||hwid.slice(0,8))+'</p>';
+      if(!log.length){ body.innerHTML=title+'<p class="mut">Sin regalos registrados para este cliente.</p>'; }
+      else { body.innerHTML=title+'<div style="overflow-x:auto"><table><thead><tr><th>Fecha</th><th>Acción</th><th>Días</th><th>Vence antes</th><th>Vence después</th><th>Motivo</th></tr></thead><tbody>'+
+        log.map(function(l){ return '<tr><td class="mut">'+fmtDate(l.fecha)+'</td><td>'+esc(l.accion)+'</td><td>+'+esc(l.dias)+'</td><td>'+fmtDate(l.vencAnterior)+'</td><td>'+fmtDate(l.vencNuevo)+'</td><td>'+esc(l.motivo)+'</td></tr>'; }).join('')+'</tbody></table></div>'; }
+      card.scrollIntoView({behavior:'smooth'});
+    }).catch(function(){});
   }
 
   document.getElementById('btnNode').onclick = function(){
@@ -178,11 +199,26 @@
     }).catch(function(){ msg.textContent='No se pudo conectar.'; });
   };
 
+  document.getElementById('plan').onchange = function(){
+    document.getElementById('motivoWrap').classList.toggle('hide', this.value.indexOf('gift')!==0);
+  };
   document.getElementById('btnActivate').onclick = function(){
     var hwid = (document.getElementById('hwManual').value.trim()) || document.getElementById('selClient').value;
     var plan = document.getElementById('plan').value;
     var msg = document.getElementById('actMsg'); msg.style.color='var(--rd)'; msg.textContent='';
     if(!hwid){ msg.textContent='Elegí un cliente o ingresá un HWID.'; return; }
+    if(plan.indexOf('gift')===0){
+      var dias = plan==='gift14'?14:7;
+      var motivo = document.getElementById('motivo').value.trim();
+      if(!motivo){ msg.textContent='El motivo del regalo es obligatorio.'; return; }
+      call('/license/gift','POST',{hwid:hwid, dias:dias, motivo:motivo}).then(function(x){
+        if(!x.ok){ msg.textContent = x.j.error||'Error'; return; }
+        msg.style.color='var(--ok)'; msg.textContent='Regalo de '+dias+' días aplicado. '+(x.j.vigente?'Sumado al vencimiento vigente. ':'Contado desde hoy. ')+'Nuevo vencimiento: '+fmtDate(x.j.expiresAt)+'.';
+        document.getElementById('hwManual').value=''; document.getElementById('motivo').value='';
+        reload(); showLog(hwid, x.j.businessName||'');
+      }).catch(function(){ msg.textContent='No se pudo conectar.'; });
+      return;
+    }
     call('/license/activate','POST',{hwid:hwid, plan:plan}).then(function(x){
       if(!x.ok){ msg.textContent = x.j.error||'Error'; return; }
       msg.style.color='var(--ok)'; msg.textContent='Activada. Vence el '+fmtDate(x.j.expiresAt)+'.';
