@@ -1232,4 +1232,4 @@ async function sendMainCashboxClosingAsync(opening, movements) {
   }
 }
 
-module.exports = { sendCashboxReport, generateCashboxReportPdfBase64, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync }
+module.exports = { sendCashboxReport, generateCashboxReportPdfBase64, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync, getNotifyEmail }

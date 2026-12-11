@@ -53,5 +53,8 @@ ipcMain.handle('purchases:create', (_, { supplierId, invoiceNumber, items, total
       .run(purchaseId, `Compra registrada $${total}`, JSON.stringify({ supplierId, total, items: items.length }))
     return purchaseId
   })
-  return run()
+  const purchaseId = run()
+  // Portal web (v3.3.12): la compra suma stock → refrescar portal tras el commit.
+  try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  return purchaseId
 })

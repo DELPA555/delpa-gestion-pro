@@ -309,6 +309,37 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
   // Portal web (v3.3.11): el cierre cambia caja/stock → refrescar el portal YA (sin debounce).
   try { require('../lib/centralPortalPing').portalSyncNow(db) } catch {}
 
+  // Informe de stock por email al cerrar la caja (v3.3.12), OPCIONAL: se activa con el
+  // interruptor "Enviar stock por email al cerrar caja" (setting stock_report_on_close,
+  // apagado por defecto). Reutiliza el generador de stockReport.js + sendEmail (Resend) y
+  // va al destinatario de getNotifyEmail. Best-effort y asíncrono: nunca demora ni rompe el cierre.
+  try {
+    const on = (db.prepare("SELECT value FROM settings WHERE key='stock_report_on_close'").get()?.value || '') === '1'
+    if (on) {
+      const { getNotifyEmail } = require('./email')
+      const to = getNotifyEmail(db)
+      if (to) {
+        const { buildReport, htmlToPDF } = require('./stockReport')
+        const f = { categories: [], supplierIds: [], productIds: [], onlyWithStock: true, showPrice: true, showCost: true, showValue: true, sortBy: 'name' }
+        const { html, biz } = buildReport(db, f)
+        const bizName = (biz && biz.business_name) || 'DELPA'
+        const dateStr = new Date().toLocaleDateString('es-AR')
+        ;(async () => {
+          let pdf = null
+          try { pdf = await htmlToPDF(html) } catch {}
+          const opts = {
+            to, fromName: bizName,
+            subject: `Stock al cierre de caja — ${bizName} — ${dateStr}`,
+            html: `<div style="font-family:sans-serif;max-width:560px;color:#333"><h2 style="margin-bottom:6px">${bizName}</h2><p style="color:#555;font-size:14px">Informe de stock al cierre de caja del ${dateStr}.</p><p style="color:#999;font-size:12px;margin-top:16px">Se adjunta el detalle en PDF. Enviado desde DELPA Gestión PRO.</p></div>`,
+          }
+          if (pdf) opts.attachments = [{ filename: `Stock-${new Date().toISOString().slice(0, 10)}.pdf`, content: pdf, contentType: 'application/pdf' }]
+          try { await require('../lib/mailer').sendEmail(opts) }
+          catch (e) { try { require('./techLogs').logTech('warn', 'email', 'Informe de stock al cierre no enviado: ' + String((e && e.message) || e).slice(0, 120)) } catch {} }
+        })()
+      }
+    }
+  } catch {}
+
   return { expectedCash: expected, difference: diff, transfer }
 })
 

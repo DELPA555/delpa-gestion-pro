@@ -242,7 +242,8 @@ export default function Settings() {
   const [priceDisplayMode, setPriceDisplayMode] = useState('0')
   const [emailForm, setEmailForm] = useState({ email_to: '',
     report_weekly_enabled: '1', report_monthly_enabled: '1', report_email_to: '', report_email_cc: '',
-    report_weekly_dow: '1', report_weekly_hour: '19', report_monthly_day: '1', report_monthly_hour: '19' })
+    report_weekly_dow: '1', report_weekly_hour: '19', report_monthly_day: '1', report_monthly_hour: '19',
+    stock_report_on_close: '0' })
   const [emailTesting, setEmailTesting] = useState(false)
   const [gdStatus, setGdStatus] = useState({ connected: false, email: null, lastBackupAt: null, notConfigured: false })
   const [gdLoading, setGdLoading] = useState(false)
@@ -393,6 +394,7 @@ export default function Settings() {
         report_weekly_hour: all.report_weekly_hour || '19',
         report_monthly_day:  all.report_monthly_day  || '1',
         report_monthly_hour: all.report_monthly_hour || '19',
+        stock_report_on_close: all.stock_report_on_close ?? '0',
       })
       setAfipForm({
         afip_env:           all.afip_env           || 'testing',
@@ -1199,6 +1201,7 @@ export default function Settings() {
               {[
                 ['report_weekly_enabled',  'Informe semanal', 'Todos los ' + ['dom','lun','mar','mié','jue','vie','sáb'][+emailForm.report_weekly_dow] + ` ${emailForm.report_weekly_hour}hs`],
                 ['report_monthly_enabled', 'Informe mensual', `Día ${emailForm.report_monthly_day} de cada mes a las ${emailForm.report_monthly_hour}hs`],
+                ['stock_report_on_close',  'Enviar stock por email al cerrar caja', 'Adjunta el PDF del stock actual al email de alertas cada vez que se cierra la caja'],
               ].map(([key, label, hint]) => (
                 <label key={key} className="flex items-center justify-between bg-surface border border-border rounded-lg px-4 py-2.5 cursor-pointer">
                   <div>

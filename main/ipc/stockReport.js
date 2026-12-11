@@ -351,4 +351,6 @@ ipcMain.handle('stockReport:email', async (_, filters = {}) => {
   }
 })
 
-module.exports = {}
+// Reutilizables por otros módulos (p. ej. el email de stock al cerrar caja, v3.3.12).
+// buildReport espera un filtro YA normalizado (ver normalize()).
+module.exports = { buildReport, htmlToPDF }

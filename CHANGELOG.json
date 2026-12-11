@@ -3,14 +3,16 @@
     "fecha": "2026-12-11",
     "titulo": "El stock cambia y el portal lo refleja al instante",
     "mejoras": [
-      "El portal se actualiza ante cualquier cambio de stock: edición de productos, devoluciones, cambios, ajustes de inventario e importación de pedidos de Tienda Nube"
+      "El portal se actualiza ante cualquier cambio de stock: edición de productos, devoluciones, cambios, ajustes de inventario, importación de pedidos de Tienda Nube, compras, remitos de transferencia, señas y pedidos a proveedor",
+      "Nuevo interruptor para enviar el informe de stock por email al cerrar la caja (Configuración → Email, apagado por defecto)"
     ],
     "correcciones": [
       "El stock editado a mano en Productos ahora se refleja en el portal al instante"
     ],
     "novedades": [
       "El stock editado a mano en Productos ahora se refleja en el portal al instante",
-      "El portal también se actualiza tras devoluciones, cambios, ajustes de inventario e importaciones de Tienda Nube"
+      "El portal también se actualiza tras compras, remitos, señas, pedidos a proveedor, devoluciones, cambios, ajustes de inventario e importaciones de Tienda Nube",
+      "Podés recibir el informe de stock por email automáticamente al cerrar la caja (se activa en Configuración → Email)"
     ]
   },
   "v3.3.11": {

@@ -102,7 +102,12 @@ ipcMain.handle('senas:create', (_, data) => {
     }
   })
 
-  return { ok: true, ...run() }
+  const res = run()
+  // Portal web (v3.3.12): la seña reserva (descuenta) stock → refrescar portal.
+  if (productId && size && size !== 'N/A') {
+    try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  }
+  return { ok: true, ...res }
 })
 
 ipcMain.handle('senas:update', (_, { id, ...data }) => {
@@ -174,6 +179,10 @@ ipcMain.handle('senas:cancel', (_, { id, refundAdvance }) => {
   })
 
   run()
+  // Portal web (v3.3.12): cancelar la seña devuelve mercadería al stock → refrescar portal.
+  if (seña.product_id && seña.size && seña.size !== 'N/A') {
+    try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  }
   return { ok: true }
 })
 

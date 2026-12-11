@@ -96,6 +96,10 @@ ipcMain.handle('remito:updateStatus', (_, { id, status, applyStock }) => {
   })
 
   run()
+  // Portal web (v3.3.12): si el remito de transferencia aplicó stock, refrescar portal.
+  if (status === 'entregado' && applyStock && remito.type === 'transferencia') {
+    try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  }
   return { ok: true }
 })
 

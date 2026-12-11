@@ -139,5 +139,8 @@ ipcMain.handle('supplierorders:convertToEntry', (_, id) => {
     const productIds = [...new Set(Object.values(grouped).map(g => g.product_id).filter(Boolean))]
     return { entryId: lastInsertRowid, productIds }
   })
-  return { ok: true, ...run() }
+  const res = run()
+  // Portal web (v3.3.12): convertir el pedido a ingreso suma stock → refrescar portal.
+  try { require('../lib/centralPortalPing').schedulePortalSync(db) } catch {}
+  return { ok: true, ...res }
 })
