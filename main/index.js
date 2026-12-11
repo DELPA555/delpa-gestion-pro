@@ -202,6 +202,10 @@ function bootServerOrStandalone(mc, mode) {
 
   setupDailyBackup()
   scheduleInformes()
+  // v3.3.13: completar license_expiry desde license_code si faltara, ANTES del 1er ping,
+  // para que el VPS auto-importe la licencia con su vencimiento real (equipos activados en
+  // versiones viejas que no guardaban la fecha). No hace nada si ya está cargada.
+  try { require('./ipc/license').backfillLicenseExpiry(require('./database/db').getDB()) } catch (e) { try { console.error('[LICENSE] backfill expiry:', e.message) } catch {} }
   setTimeout(pingDistributor, 30 * 1000)
   // Ping (telemetría + snapshot de stock para la red de locales) cada 5 min
   setInterval(pingDistributor, 5 * 60 * 1000)

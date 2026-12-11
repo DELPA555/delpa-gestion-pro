@@ -1084,6 +1084,29 @@ function getNotifyEmail(db) {
   return (get('email_to') || get('portal_alert_email') || get('alert_email') || '').trim()
 }
 
+// Unión de TODOS los destinatarios de avisos, sin duplicados y sin pisar ninguno (v3.3.13).
+// Junta portal_alert_email + email_to + alert_email; cada setting admite varias direcciones
+// separadas por coma o punto y coma. Devuelve un array de direcciones (orden estable, sin
+// repetir, comparando sin distinguir mayúsculas). Se usa para que el cierre de caja y el
+// informe de stock lleguen a la vez al email del portal y al de reportes (antes el cierre
+// iba solo a portal_alert_email y se perdía a quien estaba únicamente en email_to).
+function getNotifyRecipients(db) {
+  const get = (k) => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value || ''
+  const seen = new Set()
+  const out = []
+  for (const key of ['portal_alert_email', 'email_to', 'alert_email']) {
+    for (const addr of String(get(key)).split(/[,;]+/)) {
+      const a = addr.trim()
+      if (!a) continue
+      const low = a.toLowerCase()
+      if (seen.has(low)) continue
+      seen.add(low)
+      out.push(a)
+    }
+  }
+  return out
+}
+
 // Email automático por cada movimiento de la Caja Grande (fire-and-forget)
 async function sendMainCashboxMovementAsync({ type, description, amount, balanceBefore, balanceAfter }) {
   try {
@@ -1232,4 +1255,4 @@ async function sendMainCashboxClosingAsync(opening, movements) {
   }
 }
 
-module.exports = { sendCashboxReport, generateCashboxReportPdfBase64, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync, getNotifyEmail }
+module.exports = { sendCashboxReport, generateCashboxReportPdfBase64, sendInventoryReport, sendPointsSummaryAsync, sendExpiryNotification, sendWaitlistArrivalEmail, sendMainCashboxMovementAsync, sendMainCashboxClosingAsync, sendMainCashboxTransferAsync, getNotifyEmail, getNotifyRecipients }

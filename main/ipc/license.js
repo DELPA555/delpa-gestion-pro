@@ -228,4 +228,24 @@ ipcMain.handle('license:activate', (_, code) => {
   return { ok: true, expiryDate, expiryDisplay }
 })
 
-module.exports = { getHardwareId, generateCode, decodeAndValidate }
+// v3.3.13: si hay un license_code VÁLIDO pero license_expiry está vacío (p. ej. se activó en
+// una versión anterior que no lo guardaba), calculamos la fecha de vencimiento con la MISMA
+// función de validación que usa la app (decodeAndValidate) y la guardamos. Así el ping informa
+// el vencimiento real y el VPS auto-importa la licencia con su fecha correcta. NO cambia nada
+// para quien ya tiene license_expiry cargado, ni si el código no es válido para esta PC.
+function backfillLicenseExpiry(db) {
+  try {
+    const current = (db.prepare("SELECT value FROM settings WHERE key='license_expiry'").get()?.value || '').trim()
+    if (/^\d{8}$/.test(current)) return // ya tiene una fecha válida → no tocar
+    const code = (db.prepare("SELECT value FROM settings WHERE key='license_code'").get()?.value || '').trim()
+    if (!code) return // sin código local → nada que calcular (sigue en prueba/gracia)
+    const expiryDate = decodeAndValidate(code, getHardwareId())
+    if (expiryDate) {
+      db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('license_expiry',?)").run(expiryDate)
+      return expiryDate
+    }
+  } catch {}
+  return null
+}
+
+module.exports = { getHardwareId, generateCode, decodeAndValidate, backfillLicenseExpiry }

@@ -1,4 +1,19 @@
 {
+  "v3.3.13": {
+    "fecha": "2026-12-11",
+    "titulo": "Los avisos llegan a todos los emails configurados",
+    "mejoras": [
+      "El cierre de caja y el informe de stock ahora llegan a TODAS las direcciones de email configuradas (portal, reportes y alertas), no solo a una",
+      "Mejora en el registro de licencias: los equipos activados con código quedan registrados con su vencimiento real"
+    ],
+    "correcciones": [
+      "El cierre de caja ya no se perdía cuando el destinatario estaba cargado únicamente en el email de reportes"
+    ],
+    "novedades": [
+      "El cierre de caja y el informe de stock ahora llegan a todas las direcciones de email que tengas configuradas",
+      "Mejoras internas en el registro de licencias"
+    ]
+  },
   "v3.3.12": {
     "fecha": "2026-12-11",
     "titulo": "El stock cambia y el portal lo refleja al instante",

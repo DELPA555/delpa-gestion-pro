@@ -286,7 +286,12 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
   // igual que las alertas. Antes salía por la config local de Resend del cliente — que
   // nunca se cargaba — y los cierres fallaban en silencio. Fire-and-forget (no bloquea).
   try {
-    const alertEmail = (db.prepare("SELECT value FROM settings WHERE key='portal_alert_email'").get()?.value || '').trim()
+    // v3.3.13: el cierre va a la UNIÓN de portal_alert_email + email_to + alert_email, no
+    // solo a portal_alert_email. `recipients` (array) es el campo nuevo que el servidor suma
+    // a los suyos; `alertEmail` se manda igual con la unión unida por coma para que un
+    // servidor viejo (que solo lee alertEmail y separa por ,/;) ya alcance a todos.
+    const recipients = require('./email').getNotifyRecipients(db)
+    const alertEmail = recipients.join(', ')
     require('../lib/centralPortalPing').sendEvento(db, 'cierre_caja_email', {
       fecha: fechaCierre,
       turno: cashbox.shift || '',
@@ -303,6 +308,7 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
       gananciaNeta: totalVentas - cashExpenses,
       pdfBase64,
       alertEmail,
+      recipients,
     })
   } catch (e) { try { require('./techLogs').logTech('error', 'email', 'Fallo envío email de cierre de caja: ' + e.message, e.stack) } catch {} }
 
@@ -312,13 +318,13 @@ ipcMain.handle('cashbox:close', async (_, { cashboxId, realCash, notes, paymentC
   // Informe de stock por email al cerrar la caja (v3.3.12), OPCIONAL: se activa con el
   // interruptor "Enviar stock por email al cerrar caja" (setting stock_report_on_close,
   // apagado por defecto). Reutiliza el generador de stockReport.js + sendEmail (Resend) y
-  // va al destinatario de getNotifyEmail. Best-effort y asíncrono: nunca demora ni rompe el cierre.
+  // va a la unión de destinatarios (getNotifyRecipients). Best-effort y asíncrono: nunca demora ni rompe el cierre.
   try {
     const on = (db.prepare("SELECT value FROM settings WHERE key='stock_report_on_close'").get()?.value || '') === '1'
     if (on) {
-      const { getNotifyEmail } = require('./email')
-      const to = getNotifyEmail(db)
-      if (to) {
+      const { getNotifyRecipients } = require('./email')
+      const to = getNotifyRecipients(db) // v3.3.13: unión portal_alert_email + email_to + alert_email
+      if (to.length) {
         const { buildReport, htmlToPDF } = require('./stockReport')
         const f = { categories: [], supplierIds: [], productIds: [], onlyWithStock: true, showPrice: true, showCost: true, showValue: true, sortBy: 'name' }
         const { html, biz } = buildReport(db, f)

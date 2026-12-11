@@ -547,7 +547,22 @@ app.post('/evento', secretAuth, async (req, res) => {
           toSafeNum(d.cantidadVentas), toSafeNum(mp.efectivo), toSafeNum(mp.tarjeta), toSafeNum(mp.otros))
     } catch (e) { console.error('[evento] cierre_caja_email guardar: ' + e.message) }
 
-    const dest = String(d.alertEmail || node.alertEmail || '').trim()
+    // v3.3.13: destinatarios = UNION de los que manda el cliente (recipients[] o alertEmail)
+    // con el alertEmail guardado del nodo. Se valida cada direccion (formato basico de email),
+    // se descartan las invalidas, sin duplicados (sin distinguir mayusculas) y maximo 10 por cierre.
+    const splitEmails = (s) => String(s || '').split(/[,;]+/).map((x) => x.trim()).filter(Boolean)
+    const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
+    const fromPayload = (Array.isArray(d.recipients) && d.recipients.length) ? d.recipients : splitEmails(d.alertEmail)
+    const seenDest = new Set(); const destList = []
+    for (const a0 of [...fromPayload, ...splitEmails(node.alertEmail)]) {
+      const a = String(a0 || '').trim()
+      if (!a || !isEmail(a)) continue
+      const low = a.toLowerCase()
+      if (seenDest.has(low)) continue
+      seenDest.add(low); destList.push(a)
+      if (destList.length >= 10) break
+    }
+    const dest = destList.join(', ')
     if (!dest) return res.json({ ok: true, saved: true, skipped: true, error: 'sin destinatario de email' })
     const subject = '🧾 Cierre de caja — ' + nombre + (d.turno ? ' (' + d.turno + ')' : '')
     const { text, html } = cierreCajaEmailBody(nombre, d, mp)
